@@ -26,11 +26,7 @@ public sealed class ResourcePanelDialog : Window
         { Name = "ResourceDetails", TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new()
         { Name = "ResourceStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly TextBlock _error = new()
-    {
-        Name = "ResourceError", TextWrapping = TextWrapping.Wrap,
-        Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-    };
+    private readonly TextBlock _error = StudioUi.Feedback("ResourceError");
     private bool _busy;
     private bool _closed;
 

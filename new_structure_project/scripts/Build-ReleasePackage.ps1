@@ -91,7 +91,7 @@ foreach ($copy in $copies) {
 }
 
 $thirdPartyNotice = @'
-Phigros Layout Studio 1.0 - Third-Party Notices
+Phigros Layout Studio 1.1 - Third-Party Notices
 
 This package contains third-party software and embedded font software. The
 complete applicable texts are provided in this notices directory. Package
@@ -157,7 +157,7 @@ Set-Content -LiteralPath (Join-Path $release 'THIRD-PARTY-NOTICES.txt') -Value $
 $sourceMap = [ordered]@{
     EvidenceVersion = 1
     Product = 'Phigros Layout Studio'
-    Version = '1.0'
+    Version = '1.1'
     Materials = $noticeHashes
     AvaloniaSource = 'https://github.com/AvaloniaUI/Avalonia/tree/8eeda4f6f546165b3f72e63c9f42247abb306905'
     InterSource = 'https://github.com/rsms/inter/tree/0a5106e0b'
@@ -232,7 +232,7 @@ foreach ($assembly in @('Editor.Core.dll', 'Editor.Application.dll', 'Editor.For
         licenses = @([ordered]@{ license = [ordered]@{ name = 'Rightsholder terms; see LICENSE-NOTICE.txt' } })
     })
 }
-$applicationRef = 'pkg:generic/phigros-layout-studio@1.0.0?arch=x64&os=windows'
+$applicationRef = 'pkg:generic/phigros-layout-studio@1.1.0?arch=x64&os=windows'
 $bom = [ordered]@{
     bomFormat = 'CycloneDX'; specVersion = '1.5'; version = 1
     serialNumber = 'urn:uuid:' + [guid]::NewGuid().ToString()
@@ -240,7 +240,7 @@ $bom = [ordered]@{
         timestamp = [DateTime]::UtcNow.ToString('o')
         component = [ordered]@{
             type = 'application'; 'bom-ref' = $applicationRef; name = 'Phigros Layout Studio'
-            version = '1.0.0'
+            version = '1.1.0'
             licenses = @([ordered]@{ license = [ordered]@{ name = 'Rightsholder terms; see LICENSE-NOTICE.txt' } })
         }
     }
@@ -268,7 +268,7 @@ if ($PublicationApproved) {
 }
 $build.Release = [ordered]@{
     Product = 'Phigros Layout Studio'
-    Version = '1.0'
+    Version = '1.1'
     Package = 'win-x64 self-contained portable ZIP'
     SupportedPlatform = 'Windows 11 25H2 x64'
     SupportedScaling = 'single display 100%, 125%, 150%, 200%'
@@ -283,7 +283,7 @@ $build | ConvertTo-Json -Depth 12 |
 $releaseStatus = if ($PublicationApproved) { @'
 Status: RELEASE
 Product: Phigros Layout Studio
-Version: 1.0
+Version: 1.1
 Architecture: Windows x64
 Runtime: self-contained .NET 10.0.13
 Publication approval: APPROVED
@@ -297,11 +297,11 @@ there is no old-format write-back or pixel-identical rendering promise.
 
 First-party rights remain reserved under LICENSE-NOTICE.txt. Third-party
 notices and licenses remain applicable. The executable is not code-signed.
-Official release: https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/tag/v1.0.0
+Official release: https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/tag/v1.1.0
 '@ } else { @'
 Status: RELEASE_CANDIDATE
 Product: Phigros Layout Studio
-Version: 1.0
+Version: 1.1
 Architecture: Windows x64
 Runtime: self-contained .NET 10.0.13
 Publication approval: PENDING
@@ -341,7 +341,7 @@ $catalogFiles = @(Get-ChildItem -LiteralPath $release -Recurse -File | Sort-Obje
 } | ConvertTo-Json -Depth 6 |
     Set-Content -LiteralPath $catalogPath -Encoding utf8
 
-$archive = Join-Path $output 'PhigrosLayoutStudio-1.0-win-x64.zip'
+$archive = Join-Path $output 'PhigrosLayoutStudio-1.1-win-x64.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory(
     $release, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)
 $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
@@ -353,7 +353,7 @@ $extracted = Join-Path $output 'extracted'
 $summary = [ordered]@{
     Status = $packageStatus + '_ASSEMBLED'
     Product = 'Phigros Layout Studio'
-    Version = '1.0'
+    Version = '1.1'
     SourceManifestSha256 = $build.SourceManifestSha256
     PublishedFiles = $catalogFiles.Count + 1
     Archive = $archive

@@ -155,9 +155,11 @@ public sealed class P4CanvasGeometryTests
             var canvas = window.GetVisualDescendants().OfType<SceneCanvas>().Single();
             var view = new ViewportTransform(800, 600, canvas.Bounds.Width, canvas.Bounds.Height)
                 .ToView(new PointD(150, 150));
-            var point = new Point(view.X + canvas.Bounds.X, view.Y + canvas.Bounds.Y);
+            // Bounds is relative to the ruler grid. Include the window's menu and toolbars.
+            var point = canvas.TranslatePoint(new Point(view.X, view.Y), window)!.Value;
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
+            Assert.That(edit.SelectedLayerId, Is.EqualTo(shape.Id));
             window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.None, null);
             window.KeyPress(Key.Down, RawInputModifiers.Shift, PhysicalKey.None, null);
             Assert.That(edit.Document.Find(shape.Id).Bounds, Is.EqualTo(new RectD(101, 110, 100, 100)));

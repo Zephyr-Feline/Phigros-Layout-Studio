@@ -1,4 +1,4 @@
-Phigros Layout Studio 1.0
+Phigros Layout Studio 1.1
 Phigros 曲目排版工作室（PLS）
 Copyright © 2026 Mizuhime. All rights reserved.
 

@@ -305,8 +305,8 @@
       "editor.application": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )",
-          "Editor.Formats": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )",
+          "Editor.Formats": "[1.1.0, )"
         }
       },
       "editor.core": {
@@ -318,31 +318,31 @@
           "Avalonia.Desktop": "[12.1.3, )",
           "Avalonia.Headless": "[12.1.3, )",
           "Avalonia.Themes.Fluent": "[12.1.3, )",
-          "Editor.Application": "[1.0.0, )",
-          "Editor.Core": "[1.0.0, )",
-          "Editor.Formats": "[1.0.0, )",
-          "Editor.Imaging.Windows": "[1.0.0, )",
-          "Editor.Rendering": "[1.0.0, )"
+          "Editor.Application": "[1.1.0, )",
+          "Editor.Core": "[1.1.0, )",
+          "Editor.Formats": "[1.1.0, )",
+          "Editor.Imaging.Windows": "[1.1.0, )",
+          "Editor.Rendering": "[1.1.0, )"
         }
       },
       "editor.formats": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )"
         }
       },
       "editor.imaging.windows": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )",
-          "Editor.Rendering": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )",
+          "Editor.Rendering": "[1.1.0, )"
         }
       },
       "editor.rendering": {
         "type": "Project",
         "dependencies": {
           "Avalonia": "[12.1.3, )",
-          "Editor.Core": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )"
         }
       }
     }

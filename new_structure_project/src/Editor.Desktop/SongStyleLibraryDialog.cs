@@ -27,11 +27,7 @@ public sealed class SongStyleLibraryDialog : Window
         { Name = "SongStylePreview", Height = 150 };
     private readonly TextBlock _status = new()
         { Name = "SongStyleLibraryStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly TextBlock _error = new()
-    {
-        Name = "SongStyleLibraryError", TextWrapping = TextWrapping.Wrap,
-        Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-    };
+    private readonly TextBlock _error = StudioUi.Feedback("SongStyleLibraryError");
     private IReadOnlyList<SongStyleLibraryEntry> _all = [];
     private bool _busy;
 
@@ -66,7 +62,7 @@ public sealed class SongStyleLibraryDialog : Window
         panel.Children.Add(new TextBlock
         {
             Text = "库目录：" + _library.DirectoryPath,
-            TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.Gainsboro
+            TextWrapping = TextWrapping.Wrap, FontSize = 12
         });
         panel.Children.Add(_search);
         _list.ItemsSource = _items;

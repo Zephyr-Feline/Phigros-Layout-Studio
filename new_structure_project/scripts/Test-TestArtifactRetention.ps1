@@ -33,7 +33,7 @@ function Put([string] $Path, [string] $Value) {
     [IO.File]::WriteAllText($Path, $Value, [Text.UTF8Encoding]::new($false))
 }
 function Hash([string] $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
-function New-Candidate([string] $Parent, [string] $Name, [int] $Day, [string] $ExecutableSource) {
+function New-Candidate([string] $Parent, [string] $Name, [int] $Day, [string] $ExecutableSource, [string] $Completed) {
     $portable = Join-Path $Parent "$Name/portable"
     $publish = Join-Path $portable 'publish'
     Put (Join-Path $publish 'Editor.Desktop.exe') "synthetic exe $Name"
@@ -62,6 +62,7 @@ function New-Candidate([string] $Parent, [string] $Name, [int] $Day, [string] $E
             PublishedBytes = [long]((Get-ChildItem -LiteralPath $publish -Recurse -File | Measure-Object Length -Sum).Sum)
             SymbolFiles = 1; PublishManifestSha256 = (Hash (Join-Path $portable 'publish-sha256.txt'))
             SymbolManifestSha256 = (Hash (Join-Path $portable 'symbols-sha256.txt')) } }
+    if ($Completed) { $summary.FinishedUtc = $Completed }
     Put (Join-Path $portable 'portable-summary.json') ($summary | ConvertTo-Json -Depth 6)
     Put (Join-Path $Parent "$Name/results.log") 'keep log'
     Put (Join-Path $Parent "$Name/results.trx") 'keep trx'
@@ -79,6 +80,25 @@ function Reject([scriptblock] $Action) {
     Check $rejected 'Unsafe operation was accepted.'
 }
 try {
+    Case 'preserve UTC ticks and rank same-second candidates by the actual instant' {
+        $timing = Join-Path $root 'timing'
+        $earlier = New-Candidate $timing 'a' 1 -Completed '2026-10-01T13:45:30.1000001Z'
+        $later = New-Candidate $timing 'b' 1 -Completed '2026-10-01T21:45:30.1000002+08:00'
+        $report = Invoke-TestArtifactRetention -ArtifactRoot $timing -KeepLatest 1
+        $a = $report.Candidates | Where-Object PortableRoot -eq $earlier
+        $b = $report.Candidates | Where-Object PortableRoot -eq $later
+        Check ($a.State -eq 'READY' -and $b.State -eq 'READY') 'A valid timestamp was rejected.'
+        Check ($a.FinishedUtc.ToString('o') -ceq '2026-10-01T13:45:30.1000001Z') 'UTC value was shifted or truncated.'
+        Check ($b.FinishedUtc.Ticks -eq ($a.FinishedUtc.Ticks + 1)) 'Explicit offset or subsecond precision was lost.'
+        Check (-not $a.KeepExtracted -and $b.KeepExtracted) 'Incorrect latest candidate.'
+    }
+    Case 'a date with no time zone cannot authorize a cleanup' {
+        $timing = Join-Path $root 'unknown-offset'
+        $candidate = New-Candidate $timing 'unknown' 1 -Completed '2026-10-01T13:45:30'
+        $report = Invoke-TestArtifactRetention -ArtifactRoot $timing -KeepLatest 0 -Apply
+        Check ($report.Candidates[0].State -eq 'SKIPPED' -and @($report.Deleted).Count -eq 0) 'Unzoned candidate was eligible.'
+        Check (Test-Path -LiteralPath (Join-Path $candidate 'publish/a.dll')) 'Unzoned candidate was removed.'
+    }
     $parent = Join-Path $root 'rotation'
     $first = New-Candidate $parent 'first' 1
     $second = New-Candidate $parent 'second' 2

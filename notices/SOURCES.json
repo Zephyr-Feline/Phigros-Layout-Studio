@@ -1,7 +1,7 @@
 {
   "EvidenceVersion": 1,
   "Product": "Phigros Layout Studio",
-  "Version": "1.0",
+  "Version": "1.1",
   "Materials": [
     {
       "File": "notices/Avalonia-LICENSE.md",

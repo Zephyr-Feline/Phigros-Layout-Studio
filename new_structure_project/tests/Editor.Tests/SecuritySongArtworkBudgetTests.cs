@@ -210,6 +210,12 @@ public sealed class SecuritySongArtworkBudgetTests
             UiTestActions.ClickNamed(dialog, "SongInfoReplace_1");
             Assert.That(choices, Is.EqualTo(1));
             Assert.That(loads, Is.EqualTo(1));
+            foreach (var check in dialog.GetLogicalDescendants().OfType<CheckBox>()
+                .Where(box => box.Name?.StartsWith("SongInfoConfirm_", StringComparison.Ordinal) == true))
+                check.IsChecked = true;
+            UiTestActions.ClickNamed(dialog, "ApplySongInfo");
+            Assert.That(Block(dialog, "SongInfoError").Text, Does.Contain("正在读取"));
+            Assert.That(result.IsCompleted, Is.False);
             UiTestActions.ClickNamed(dialog, "CancelSongInfo");
             PumpUntil(() => result.IsCompleted);
             completion.SetResult(new LoadedImage(new AssetBlob([1, 2, 3]), 1, 1));

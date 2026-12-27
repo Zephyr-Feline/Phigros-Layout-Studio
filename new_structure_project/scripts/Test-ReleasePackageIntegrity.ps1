@@ -23,12 +23,12 @@ function Read-Catalog([string] $Root, [string] $Folder = 'release') {
     return Get-Content -LiteralPath (Join-Path $Root "$Folder/candidate-files.json") -Raw | ConvertFrom-Json -AsHashtable
 }
 function Write-ArchiveHash([string] $Root) {
-    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.1-win-x64.zip'
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-    "$hash  PhigrosLayoutStudio-1.0-win-x64.zip" | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
+    "$hash  PhigrosLayoutStudio-1.1-win-x64.zip" | Set-Content -LiteralPath ($archive + '.sha256') -Encoding ascii
 }
 function Write-Archive([string] $Root, [string] $Folder = 'release') {
-    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.1-win-x64.zip'
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
     [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $Root $Folder), $archive)
     Write-ArchiveHash $Root
@@ -42,7 +42,7 @@ function Write-ZipEntry($Zip, [string] $Path, [string] $Content) {
     } finally { $stream.Dispose() }
 }
 function Change-Zip([string] $Root, [scriptblock] $Action) {
-    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+    $archive = Join-Path $Root 'PhigrosLayoutStudio-1.1-win-x64.zip'
     $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Update)
     try { & $Action $zip } finally { $zip.Dispose() }
     Write-ArchiveHash $Root
@@ -87,7 +87,7 @@ try {
         $result = Assert-ReleasePackageIntegrity $root
         Check ($result -is [Collections.IDictionary] -and $result.PublishedFiles -eq 4) 'Integrity result is not one record with the correct count.'
         Check ($result.CatalogSha256 -eq (Get-FileHash -LiteralPath (Join-Path $root 'release/candidate-files.json')).Hash) 'Catalog itself is not fingerprinted.'
-        Check ($result.ArchiveSha256 -eq (Get-FileHash -LiteralPath (Join-Path $root 'PhigrosLayoutStudio-1.0-win-x64.zip')).Hash) 'Archive hash is incorrect.'
+        Check ($result.ArchiveSha256 -eq (Get-FileHash -LiteralPath (Join-Path $root 'PhigrosLayoutStudio-1.1-win-x64.zip')).Hash) 'Archive hash is incorrect.'
     }
     foreach ($folder in @('release', 'extracted')) {
         foreach ($change in @('extra', 'missing', 'hash', 'length')) {
@@ -195,10 +195,10 @@ try {
     foreach ($change in @('missing-checksum', 'wrong-checksum', 'wrong-checksum-name', 'corrupt-zip', 'missing-release', 'missing-extracted')) {
         Test-Case $change {
             $root = New-Fixture $change
-            $archive = Join-Path $root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+            $archive = Join-Path $root 'PhigrosLayoutStudio-1.1-win-x64.zip'
             switch ($change) {
                 'missing-checksum' { Remove-Item -LiteralPath ($archive + '.sha256') }
-                'wrong-checksum' { ('B' * 64) + '  PhigrosLayoutStudio-1.0-win-x64.zip' | Set-Content -LiteralPath ($archive + '.sha256') }
+                'wrong-checksum' { ('B' * 64) + '  PhigrosLayoutStudio-1.1-win-x64.zip' | Set-Content -LiteralPath ($archive + '.sha256') }
                 'wrong-checksum-name' { (Get-FileHash -LiteralPath $archive).Hash + '  other.zip' | Set-Content -LiteralPath ($archive + '.sha256') }
                 'corrupt-zip' { [IO.File]::WriteAllText($archive, 'corrupt ZIP'); Write-ArchiveHash $root }
                 'missing-release' { Move-Item -LiteralPath (Join-Path $root 'release') -Destination (Join-Path $root 'saved-release') }
@@ -219,7 +219,7 @@ try {
         $release = Join-Path $root 'release'
         Put-Json (Join-Path $release 'build-evidence.json') @{
             SourceManifestSha256 = ('A' * 64); CandidateStatus = 'RELEASE_CANDIDATE'
-            Release = @{ Product = 'Phigros Layout Studio'; Version = '1.0'; PublicationApproval = 'PENDING' }
+            Release = @{ Product = 'Phigros Layout Studio'; Version = '1.1'; PublicationApproval = 'PENDING' }
         }
         [IO.File]::WriteAllText((Join-Path $release 'unexpected-helper.exe'), 'text fixture only')
         $catalog = Read-Catalog $root
@@ -246,7 +246,7 @@ try {
             Put-Json $buildPath @{
                 SourceManifestSha256 = ('A' * 64)
                 CandidateStatus = if ($approvedMode) { 'RELEASE_CANDIDATE' } else { 'RELEASE' }
-                Release = @{ Product = 'Phigros Layout Studio'; Version = '1.0'
+                Release = @{ Product = 'Phigros Layout Studio'; Version = '1.1'
                     PublicationApproval = if ($approvedMode) { 'PENDING' } else { 'APPROVED' } }
             }
             $catalog = Read-Catalog $root

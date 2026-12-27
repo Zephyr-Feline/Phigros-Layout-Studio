@@ -1,6 +1,6 @@
 # 安全问题报告
 
-本文件适用于 Phigros Layout Studio 1.0（PLS）的公开源码与正式发行物。二进制身份、哈希和支持范围以正式 Release 说明为准。
+本文件适用于 Phigros Layout Studio 1.1（PLS）的公开源码与正式发行物。二进制身份、哈希和支持范围以正式 Release 说明为准。
 
 请先查看 [支持与验证边界](docs/public/SUPPORT.md)。自动测试或安全扫描通过不代表任意输入都安全，也不代表所有平台均已验收。
 

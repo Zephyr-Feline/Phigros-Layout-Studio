@@ -71,11 +71,7 @@ public sealed class ProjectBatchRenderDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         _count = new TextBlock { Name = "ProjectBatchTaskCount", Text = "任务数：0" };
         _tasks.ItemsSource = _taskItems;
-        _error = new TextBlock
-        {
-            Name = "ProjectBatchError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        _error = StudioUi.Feedback("ProjectBatchError");
         _start = new Button
         {
             Name = "StartProjectBatch", Content = "开始批量导出", IsDefault = true, IsEnabled = false

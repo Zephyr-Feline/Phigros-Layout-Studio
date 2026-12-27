@@ -1,6 +1,6 @@
 # 反馈说明
 
-Phigros Layout Studio 1.0（PLS）通过本仓库的 **Issues → New issue** 接收普通问题与建议。安全问题请按 [SECURITY.md](SECURITY.md) 私密报告。
+Phigros Layout Studio 1.1（PLS）通过本仓库的 **Issues → New issue** 接收普通问题与建议。安全问题请按 [SECURITY.md](SECURITY.md) 私密报告。
 
 提交问题时请提供：
 

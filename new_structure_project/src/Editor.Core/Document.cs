@@ -79,9 +79,10 @@ public sealed class Layer
 public sealed class EditorDocument
 {
     public const double BadgeRatio = 128.0 / 108.0;
+    public const uint DefaultBackgroundArgb = 0xFF233B47;
     public int CanvasWidth { get; set; } = 2740;
     public int CanvasHeight { get; set; } = 1080;
-    public uint BackgroundArgb { get; set; } = 0xFF233B47;
+    public uint BackgroundArgb { get; set; } = DefaultBackgroundArgb;
     public BackgroundBlendSettings BackgroundBlend { get; set; } = new();
     public Guid? FixedBackgroundAssetId { get; set; }
     public List<Layer> Layers { get; set; } = [];

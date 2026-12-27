@@ -179,17 +179,18 @@ public static class ScenePainter
         }
     }
 
+    public static uint BadgeColor(string difficulty) => difficulty switch
+    {
+        "EZ" => 0xFF0FB428,
+        "HD" => 0xFF0078AF,
+        "IN" => 0xFFCF1313,
+        "AT" => 0xFF232323,
+        _ => throw new InvalidDataException("Unknown difficulty.")
+    };
+
     private static void DrawBadge(DrawingContext context, Layer layer, Rect rect)
     {
-        uint color = layer.Difficulty switch
-        {
-            "EZ" => 0xFF0FB428,
-            "HD" => 0xFF0078AF,
-            "IN" => 0xFFCF1313,
-            "AT" => 0xFF232323,
-            _ => throw new InvalidDataException("Unknown difficulty.")
-        };
-        context.FillRectangle(Brush(color), rect);
+        context.FillRectangle(Brush(BadgeColor(layer.Difficulty)), rect);
         using (context.PushClip(rect))
         {
             var font = new Typeface("Microsoft YaHei UI", FontStyle.Normal, FontWeight.Bold);

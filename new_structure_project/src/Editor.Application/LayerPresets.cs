@@ -5,13 +5,42 @@ namespace Editor.Application;
 /// <summary>Native equivalents of the free editor's shape, song and Original defaults.</summary>
 public static class LayerPresets
 {
-    public static Layer Shape(EditorDocument document) => new()
+    public const string DefaultText = "双击编辑文字";
+
+    public static Layer Text(EditorDocument document) => Place(document, new Layer
+    {
+        Kind = LayerKind.Text, Name = "Text", Text = DefaultText,
+        Bounds = new RectD(200, 160, 650, 160), FontSize = 54
+    });
+
+    public static Layer Badge(EditorDocument document) =>
+        Place(document, EditorDocument.NewBadge(new PointD(700, 330)));
+
+    public static Layer Shape(EditorDocument document) => Place(document, new Layer
     {
         Kind = LayerKind.Shape, Name = "Shape", Slanted = true,
         Bounds = new RectD(document.CanvasWidth / 2.0 - 200,
             document.CanvasHeight / 2.0 - 35, 400, 300),
         ColorArgb = 0x96142837
-    };
+    });
+
+    // Only standalone newly created layers use this fallback. Preserve the existing preset
+    // whenever it fits. A smaller canvas uses one uniform scale, including the text size.
+    private static Layer Place(EditorDocument document, Layer layer)
+    {
+        var b = layer.Bounds;
+        if (b.X >= 0 && b.Y >= 0 && b.X + b.Width <= document.CanvasWidth &&
+            b.Y + b.Height <= document.CanvasHeight) return layer;
+        const int inset = 16;
+        var scale = Math.Min(1, Math.Min((document.CanvasWidth - 2 * inset) / b.Width,
+            (document.CanvasHeight - 2 * inset) / b.Height));
+        var width = b.Width * scale;
+        var height = b.Height * scale;
+        layer.Bounds = new((document.CanvasWidth - width) / 2, (document.CanvasHeight - height) / 2,
+            width, height);
+        if (layer.Kind == LayerKind.Text) layer.FontSize *= scale;
+        return layer;
+    }
 
     internal static Layer[] OriginalTag(EditorDocument document, Layer? artwork, Guid group)
     {

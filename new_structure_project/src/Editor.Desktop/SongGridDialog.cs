@@ -50,11 +50,7 @@ public sealed class SongGridDialog : Window
         _gapX = Field("SongGridGapX", "24");
         _gapY = Field("SongGridGapY", "24");
         _count = new TextBlock { Name = "SongGridCount", TextWrapping = TextWrapping.Wrap };
-        _error = new TextBlock
-        {
-            Name = "SongGridError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        _error = StudioUi.Feedback("SongGridError");
         _files = new ListBox { Name = "SongGridFiles", Height = 110 };
         _generate = new Button { Name = "GenerateSongGrid", Content = "读取并生成", IsDefault = true };
         _generate.Click += (_, _) => Generate();

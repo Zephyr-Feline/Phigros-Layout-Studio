@@ -210,8 +210,8 @@
       "editor.application": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )",
-          "Editor.Formats": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )",
+          "Editor.Formats": "[1.1.0, )"
         }
       },
       "editor.core": {
@@ -220,21 +220,21 @@
       "editor.formats": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )"
         }
       },
       "editor.imaging.windows": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )",
-          "Editor.Rendering": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )",
+          "Editor.Rendering": "[1.1.0, )"
         }
       },
       "editor.rendering": {
         "type": "Project",
         "dependencies": {
           "Avalonia": "[12.1.3, )",
-          "Editor.Core": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )"
         }
       }
     },

@@ -32,14 +32,9 @@ public sealed class RecoveryDialog : Window
         };
         _details = new TextBlock
         {
-            Name = "RecoveryDetails", TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.Gainsboro
+            Name = "RecoveryDetails", TextWrapping = TextWrapping.Wrap
         };
-        _error = new TextBlock
-        {
-            Name = "RecoveryError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        _error = StudioUi.Feedback("RecoveryError");
         var restore = new Button
         {
             Name = "RestoreRecovery", Content = "恢复为未保存工程", IsDefault = true
@@ -76,9 +71,8 @@ public sealed class RecoveryDialog : Window
                 Text = $"{diagnostics.Count} 个恢复条目无法读取：" +
                     string.Join("；", diagnostics.Take(4).Select(item =>
                         $"{item.FileName}：{item.Message}")),
-                TextWrapping = TextWrapping.Wrap, FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(255, 190, 120))
-            });
+                TextWrapping = TextWrapping.Wrap, FontSize = 12
+            }.Themed((block, colors) => block.Foreground = colors.Warning));
         panel.Children.Add(_error);
         panel.Children.Add(buttons);
         Content = new ScrollViewer { Content = panel };

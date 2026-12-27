@@ -19,7 +19,7 @@ using Editor.Rendering;
 
 namespace Editor.Desktop;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private const double RulerSize = 24;
     private readonly EditSession _session;
@@ -41,9 +41,9 @@ public sealed class MainWindow : Window
     private bool _recoveryCaptureInProgress;
     private bool _recoveryOfferShown;
     private MenuItem? _recentMenu;
-    private readonly TextBlock _recoveryNotice = new()
-        { Name = "RecoveryNotice", TextWrapping = TextWrapping.Wrap, FontSize = 11,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 190, 120)), IsVisible = false };
+    private readonly TextBlock _recoveryNotice = new TextBlock
+        { Name = "RecoveryNotice", TextWrapping = TextWrapping.Wrap, FontSize = 12, IsVisible = false }
+        .Themed((block, colors) => block.Foreground = colors.Warning);
     private readonly ComboBox _localFontChoices = new() { Name = "LocalFontChoices" };
     private readonly TextBlock _fontNotice = new() { Name = "FontNotice", TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _conversionDetails = new()
@@ -181,7 +181,7 @@ public sealed class MainWindow : Window
     private readonly TextBox _text = new()
     {
         AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 100,
-        Name = "TextContent", Text = "双击编辑文字", PlaceholderText = "输入文字，可换行"
+        Name = "TextContent", Text = LayerPresets.DefaultText, PlaceholderText = "输入文字，可换行"
     };
     private readonly TextBox _propertyName = new() { Name = "LayerName" };
     private readonly TextBox _propertyX = new() { Name = "LayerX" };
@@ -215,6 +215,7 @@ public sealed class MainWindow : Window
     private readonly StackPanel _badgePropertyFields = new() { Spacing = 4 };
     private readonly StackPanel _colorPropertyFields = new() { Spacing = 4 };
     private readonly StackPanel _propertyPanel = new() { Spacing = 4, IsVisible = false };
+    private Guid? _inspectedLayerId;
     private readonly CheckBox _moveWholeGroup = new() { Name = "EditWholeGroup", Content = "整组编辑" };
     private readonly Expander _batchStyleSection = new()
         { Name = "BatchStyleSection", Header = "批量样式（多选）", IsExpanded = false, IsVisible = false };
@@ -294,7 +295,7 @@ public sealed class MainWindow : Window
         TextWrapping = TextWrapping.Wrap,
         FontSize = 11
     };
-    private readonly TextBlock _status = new() { Name = "EditorStatus", Text = "就绪。白点缩放，上方蓝点旋转，双击文字编辑；拖动标尺创建辅助线；Shift 等比缩放，Alt 暂停吸附。", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _status = new() { Name = "EditorStatus", Text = "就绪    ·    Ctrl+K 搜索命令    ·    双击编辑文字    ·    Shift 等比缩放    ·    Alt 暂停吸附", TextWrapping = TextWrapping.Wrap };
 
     public MainWindow(EditSession? session = null, LocalFontLibrary? fonts = null,
         NativeProjectWorkflow? nativeWorkflow = null, Func<Task<string?>>? nativeSavePathPicker = null,
@@ -348,10 +349,11 @@ public sealed class MainWindow : Window
         _exportDirectoryPicker = exportDirectoryPicker;
         _filePathPicker = filePathPicker;
         _imageLoader = imageLoader ?? NativeImaging.LoadImageAsync;
+        // The width dialog evaluates resolution at the requested size. The earlier review
+        // only prompts about issues independent of size (visibility, clipping and fonts).
         _export = new PngExportWorkflow(_session, NativeImaging.ValidateImages,
             (document, transparent, width) => PngExporter.Render(document, transparent, NativeImaging.Decoder, width),
-            NativeDocumentStore.WriteBytesAtomically, _importPaths, () => _native.CurrentPath,
-            ImageAssetValidator.ReadEncodedDimensions);
+            NativeDocumentStore.WriteBytesAtomically, _importPaths, () => _native.CurrentPath);
         _projects = new ProjectOpenWorkflow(_native, NativeImaging.ValidateImages,
             NativeImaging.Compatibility, _importPaths);
         Title = App.ProductDisplayName;
@@ -447,14 +449,7 @@ public sealed class MainWindow : Window
         };
 
         var menu = BuildMenu();
-        var toolbar = new WrapPanel { Name = "MainToolbar", Margin = new Thickness(8, 4) };
-        AddAsyncButton(toolbar, "Open Project", OpenNative);
-        AddAsyncButton(toolbar, "Save Project", async () => { await SaveNative(); });
-        AddAsyncButton(toolbar, "Import Image", ImportImage);
-        AddButton(toolbar, "Add Text", AddText);
-        _undoButton = AddButton(toolbar, "Undo", UndoLastEdit, "Undo");
-        AddButton(toolbar, "Fit view", _canvas.FitView, "FitView");
-        toolbar.Children.Add(_zoomStatus);
+        var toolbar = BuildToolbar();
 
         Closing += async (_, e) =>
         {
@@ -495,14 +490,8 @@ public sealed class MainWindow : Window
         };
         Closed += (_, _) => _recoveryTimer.Stop();
 
-        var side = new StackPanel { Spacing = 4, Margin = new Thickness(3) };
-        var layerHeading = new TextBlock
-        {
-            Text = "图层（上方显示在前）",
-            FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap
-        };
-        ToolTip.SetTip(layerHeading, "拖动图层行或按 Ctrl+↑/↓ 调整层序。");
-        side.Children.Add(layerHeading);
+        var side = new StackPanel { Spacing = 4, Margin = new Thickness(10, 6, 2, 10) };
+        side.Children.Add(BuildLayerHeading());
         // The search row shares this column; keep the primary property fields visible at 720p.
         _layers.Height = 155;
         ScrollViewer.SetHorizontalScrollBarVisibility(_layers, ScrollBarVisibility.Disabled);
@@ -548,6 +537,7 @@ public sealed class MainWindow : Window
         };
         _layerListHost.Children.Add(_layers);
         _layerListHost.Children.Add(_layerDropIndicator);
+        BuildQuickStart();
         _layerSearch.TextChanged += (_, _) =>
         {
             _layerMatchCursor = -1;
@@ -559,7 +549,13 @@ public sealed class MainWindow : Window
         };
         _layerSearch.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter && !HasPreedit(_layerSearch))
+            if (HasPreedit(_layerSearch)) return;
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+            {
+                _layerSearch.Text = "";
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter)
             {
                 e.Handled = true;
                 MoveLayerMatch(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
@@ -569,13 +565,13 @@ public sealed class MainWindow : Window
         _nextLayerMatch.Click += (_, _) => MoveLayerMatch(1);
         _selectAllLayerMatches.Click += (_, _) => SelectAllLayerMatches();
         SetAccessibility(_layerSearch, "查找图层名称或文字内容",
-            "按图层名称或文字内容查找；Enter 定位下一项，Shift+Enter 定位上一项。");
+            "Ctrl+F 查找图层，Enter 定位下一项，Shift+Enter 定位上一项，Esc 清空。");
         SetAccessibility(_previousLayerMatch, "上一个匹配图层",
             "定位到上一个匹配的图层。");
         SetAccessibility(_nextLayerMatch, "下一个匹配图层",
             "定位到下一个匹配的图层。");
         SetAccessibility(_selectAllLayerMatches, "选择全部匹配图层",
-            "选择筛选结果中全部可见且未锁定的图层。");
+            "按列表顺序选择全部匹配图层，包含隐藏或锁定的图层。");
         _filterLayerMatches.IsCheckedChanged += (_, _) =>
         {
             if (RefreshLayerList())
@@ -607,7 +603,11 @@ public sealed class MainWindow : Window
         _toggleGroupVisibilityButton.Click += (_, _) => ToggleSelectedGroupVisibility();
         _toggleGroupLockButton.Click += (_, _) => ToggleSelectedGroupLock();
         _ungroupButton.Click += (_, _) => UngroupSelectedGroup();
-        var groupActions = new WrapPanel();
+        var groupActions = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"),
+            ColumnSpacing = 6, RowSpacing = 4
+        };
         SetAccessibility(_selectGroupButton, "选择整组",
             "选择该编组的全部成员，包括隐藏和锁定成员。");
         SetAccessibility(_toggleGroupVisibilityButton, "显示或隐藏整组",
@@ -616,16 +616,26 @@ public sealed class MainWindow : Window
             "切换该编组全部成员的锁定状态。");
         SetAccessibility(_ungroupButton, "取消整组编组",
             "取消该编组全部成员的分组关系。");
-        groupActions.Children.Add(_selectGroupButton);
-        groupActions.Children.Add(_toggleGroupVisibilityButton);
-        groupActions.Children.Add(_toggleGroupLockButton);
-        groupActions.Children.Add(_ungroupButton);
+        Button[] groupButtons = [_selectGroupButton, _toggleGroupVisibilityButton, _toggleGroupLockButton, _ungroupButton];
+        for (var index = 0; index < groupButtons.Length; index++)
+        {
+            var button = groupButtons[index];
+            button.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            Grid.SetColumn(button, index % 2);
+            Grid.SetRow(button, index / 2);
+            groupActions.Children.Add(button);
+        }
         var groupPanel = new StackPanel
         {
             Spacing = 4,
             Children =
             {
-                new ScrollViewer { Height = 145, Content = _groupCardsHost },
+                new ScrollViewer
+                {
+                    MaxHeight = 182, Content = _groupCardsHost, Padding = StudioUi.ScrollClearance,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                },
                 groupActions
             }
         };
@@ -654,9 +664,9 @@ public sealed class MainWindow : Window
         SetAccessibility(_layerPropertiesExpander, "所选图层属性",
             "F6 可在此区域与画布、图层列表和标尺之间切换焦点。");
         _layerPropertiesExpander.Content = _propertyPanel;
-        side.Children.Add(_layerPropertiesExpander);
         BuildBatchStylePanel();
         side.Children.Add(_batchStyleSection);
+        side.Children.Add(_layerPropertiesExpander);
         var arrange = new StackPanel { Spacing = 4 };
         arrange.Children.Add(new TextBlock { Text = "对齐 / 分布", FontWeight = FontWeight.SemiBold });
         var arrangeAction = new ComboBox { Name = "ArrangeAction", SelectedIndex = 0,
@@ -684,6 +694,7 @@ public sealed class MainWindow : Window
         AddPropertyField(guides, "Guide Y (0–canvas height)", _guideY);
         AddButton(guides, "Add horizontal guide", AddHorizontalGuideFromField, "AddHorizontalGuide");
         AddButton(guides, "Add safe-area guides", AddSafeAreaGuides, "AddSafeAreaGuides");
+        AddAsyncButton(guides, "等分辅助线…", AddGridGuides, "AddGridGuides");
         guides.Children.Add(_guideStatus);
         AddButton(guides, "Clear guides", ClearManualGuides, "ClearManualGuides");
         guides.Children.Add(new TextBlock
@@ -697,7 +708,7 @@ public sealed class MainWindow : Window
         canvasSettings.Children.Add(new TextBlock { Text = "画布 / 背景", FontWeight = FontWeight.SemiBold });
         AddPropertyField(canvasSettings, "Canvas width", _canvasWidth);
         AddPropertyField(canvasSettings, "Canvas height", _canvasHeight);
-        AddPropertyField(canvasSettings, "Background color (#AARRGGBB)", _backgroundColor);
+        AddPropertyField(canvasSettings, "Background color (#AARRGGBB)", ColorField(_backgroundColor, "背景颜色"));
         AddButton(canvasSettings, "Apply canvas settings", ApplyCanvasSettings, "ApplyCanvasSettings");
         AddButton(canvasSettings, "Resize canvas and fit content", ResizeCanvasToFit,
             "ResizeCanvasToFit");
@@ -791,7 +802,9 @@ public sealed class MainWindow : Window
         side.Children.Add(_fontNotice);
         side.Children.Add(_recoveryNotice);
 
-        var body = new Grid { Name = "EditorBody", ColumnDefinitions = new ColumnDefinitions("*,280") };
+        var body = new Grid { Name = "EditorBody", ColumnDefinitions = new ColumnDefinitions("3*,*") };
+        body.ColumnDefinitions[1].MinWidth = 292;
+        body.ColumnDefinitions[1].MaxWidth = 362;
         // Keep floating bars, but reserve the outer bar's full hover/hit lane. Nested
         // list/group bars and sidebar text must not occupy that same horizontal strip.
         var sideScroll = new ScrollViewer
@@ -812,7 +825,7 @@ public sealed class MainWindow : Window
         _rulerCorner = new Border
         {
             Name = "RulerCorner",
-            Background = new SolidColorBrush(Color.FromRgb(39, 39, 39))
+            Background = CanvasRuler.Background
         };
         _topRuler = new CanvasRuler(_canvas, CanvasRulerOrientation.Horizontal)
             { Name = "HorizontalRuler" };
@@ -835,16 +848,7 @@ public sealed class MainWindow : Window
         Grid.SetColumn(canvasWorkspace, 0);
         body.Children.Add(sideScroll);
         body.Children.Add(canvasWorkspace);
-        var root = new DockPanel();
-        DockPanel.SetDock(menu, Dock.Top);
-        DockPanel.SetDock(toolbar, Dock.Top);
-        DockPanel.SetDock(_status, Dock.Bottom);
-        _status.Margin = new Thickness(8);
-        root.Children.Add(menu);
-        root.Children.Add(toolbar);
-        root.Children.Add(_status);
-        root.Children.Add(body);
-        Content = root;
+        BuildWorkspace(menu, toolbar, body, canvasWorkspace, sideScroll, side);
         UpdateRulerVisibility();
         RefreshGuideStatus();
         ReloadTemplateLibrary();
@@ -892,6 +896,7 @@ public sealed class MainWindow : Window
         _redoMenuItem = AddMenuItem(edit, "Redo", RedoLastEdit, "Redo");
         AddMenuItem(edit, "Copy selected layers", CopySelectedLayers, "CopySelectedLayers");
         AddMenuItem(edit, "Paste layers", PasteLayers, "PasteLayers");
+        AddMenuItem(edit, "查找图层", FocusLayerSearch, "FocusLayerSearch");
         AddMenuItem(edit, "Clear selection", ClearSelection, "ClearSelection");
         AddMenuItem(edit, "Invert selection", InvertSelection, "InvertSelection");
         AddMenuItem(edit, "编辑选中文字…", () => EditTextLayer(SelectedLayer()), "EditSelectedText");
@@ -906,7 +911,7 @@ public sealed class MainWindow : Window
         AddMenuItem(add, "Import multiple images", ImportImageBatch, "ImportImagesBatch");
         AddMenuItem(add, "Add Text", AddText, "AddText");
         AddMenuItem(add, "Add Shape", () => { _session.AddLayer(LayerPresets.Shape(_session.Document)); Refresh(); }, "AddShape");
-        AddMenuItem(add, "Add Badge", () => { _session.AddLayer(EditorDocument.NewBadge(new PointD(700, 330))); Refresh(); }, "AddBadge");
+        AddMenuItem(add, "Add Badge", () => { _session.AddLayer(LayerPresets.Badge(_session.Document)); Refresh(); }, "AddBadge");
         add.Items.Add(new Separator());
         AddMenuItem(add, "Build song from image", () => { _session.CreateSongCard(SelectedLayer()); Refresh(); }, "CreateSongCard");
         AddMenuItem(add, "Build 3 / 5 songs", BuildSongBatch, "BuildSongBatch");
@@ -920,6 +925,14 @@ public sealed class MainWindow : Window
         var layers = new MenuItem { Header = "图层" };
         AddMenuItem(layers, "Replace image", ReplaceImage, "ReplaceImage");
         AddMenuItem(layers, "Rename layer…", RenameSelectedLayer, "RenameLayer");
+        var roles = new MenuItem { Header = "按歌曲角色选择", Name = "SelectBySongRole" };
+        foreach (var (role, label) in new (SongRole, string)[]
+        {
+            (SongRole.Artwork, "曲绘"), (SongRole.Title, "曲名"), (SongRole.Artist, "曲师"),
+            (SongRole.Charter, "谱师"), (SongRole.Badge, "难度徽标"), (SongRole.Plate, "信息底板")
+        })
+            AddMenuItem(roles, label, () => SelectSongRole(role, label), "SelectRole" + role);
+        layers.Items.Add(roles);
         AddMenuItem(layers, "Show / hide", () => ToggleSelected(layer => layer.Visible,
             (layer, value) => layer.Visible = value, "显示或隐藏图层"), "ToggleSelectedVisibility");
         AddMenuItem(layers, "Lock / unlock", () => ToggleSelected(layer => layer.Locked,
@@ -948,15 +961,13 @@ public sealed class MainWindow : Window
             "ZoomActualSizeMenu");
         AddMenuItem(view, "Fit selection", ZoomToSelection, "ZoomToSelectionMenu");
         view.Items.Add(new Separator());
-        _toggleRulersMenu = new MenuItem
-            { Name = "ToggleRulersMenu", Header = UiText.Translate("Hide rulers") };
-        _toggleRulersMenu.Click += (_, _) => ToggleRulers();
-        view.Items.Add(_toggleRulersMenu);
+        _toggleRulersMenu = AddMenuItem(view, "Hide rulers", ToggleRulers, "ToggleRulersMenu");
         AddMenuItem(view, "Add vertical guide at center",
             () => AddGuideAtCenter(vertical: true), "AddVerticalGuideCenter");
         AddMenuItem(view, "Add horizontal guide at center",
             () => AddGuideAtCenter(vertical: false), "AddHorizontalGuideCenter");
         AddMenuItem(view, "Add safe-area guides", AddSafeAreaGuides, "AddSafeAreaGuidesMenu");
+        AddMenuItem(view, "等分辅助线…", AddGridGuides, "AddGridGuidesMenu");
         AddMenuItem(view, "Clear guides", ClearManualGuides, "ClearManualGuidesMenu");
         AddMenuItem(view, "Background contribution", OpenBackgroundContribution,
             "OpenBackgroundContributionMenu");
@@ -983,26 +994,30 @@ public sealed class MainWindow : Window
         return menu;
     }
 
-    private MenuItem AddMenuItem(MenuItem parent, string label, Action action, string? name = null)
-    {
-        var item = new MenuItem { Name = name, Header = UiText.Translate(label) };
-        item.Click += (_, _) =>
+    private MenuItem AddMenuItem(MenuItem parent, string label, Action action, string? name = null) =>
+        RegisterMenuAction(parent, label, name, () =>
         {
-            try { EnsureCanvasIdle(); action(); }
-            catch (Exception error) { ShowStatusError(error.Message); }
-        };
-        parent.Items.Add(item);
-        return item;
-    }
+            EnsureCanvasIdle();
+            action();
+            return Task.CompletedTask;
+        });
 
-    private MenuItem AddMenuItem(MenuItem parent, string label, Func<Task> action, string? name = null)
+    private MenuItem AddMenuItem(MenuItem parent, string label, Func<Task> action, string? name = null) =>
+        RegisterMenuAction(parent, label, name, () => RunFileOperation(action));
+
+    private MenuItem RegisterMenuAction(MenuItem parent, string label, string? name, Func<Task> action)
     {
         var item = new MenuItem { Name = name, Header = UiText.Translate(label) };
-        item.Click += async (_, _) =>
+        async Task Run()
         {
-            try { await RunFileOperation(action); }
+            if (ReferenceEquals(item, _undoMenuItem) || ReferenceEquals(item, _redoMenuItem))
+                RefreshHistoryFeedback();
+            if (!item.IsEnabled) return;
+            try { await action(); }
             catch (Exception error) { ShowStatusError(error.Message); }
-        };
+        }
+        _menuActions.Add(item, Run);
+        item.Click += async (_, _) => await Run();
         parent.Items.Add(item);
         return item;
     }
@@ -1079,6 +1094,20 @@ public sealed class MainWindow : Window
         _status.Text = removed == 0 ? "当前没有辅助线。" : $"已清除 {removed} 条辅助线。";
     }
 
+    private async Task AddGridGuides()
+    {
+        var document = _session.Document;
+        var width = document.CanvasWidth;
+        var height = document.CanvasHeight;
+        var grid = await new GuideGridDialog(width, height).ShowDialog<GuideGrid?>(this);
+        if (grid is null) return;
+        EnsureCanvasIdle();
+        if (!ReferenceEquals(_session.Document, document) || width != document.CanvasWidth ||
+            height != document.CanvasHeight)
+            throw new InvalidOperationException("画布已更改，请重新设置等分辅助线。");
+        AddGuideLayout(grid.Guides, "网格");
+    }
+
     private void AddSafeAreaGuides()
     {
         var width = _session.Document.CanvasWidth;
@@ -1089,21 +1118,28 @@ public sealed class MainWindow : Window
             _status.Text = "当前安全区边距无法生成辅助线，请调整首选项。";
             return;
         }
-        var added = 0;
-        foreach (var position in new[] { margin, width - margin })
-            if (_canvas.ManualGuides.Add(true, position, width, height) ==
-                ManualGuideAddResult.Added) added++;
-        foreach (var position in new[] { margin, height - margin })
-            if (_canvas.ManualGuides.Add(false, position, width, height) ==
-                ManualGuideAddResult.Added) added++;
-        _canvas.Refresh();
-        _status.Text = added == 0
-            ? "安全区四边已经存在辅助线。"
-            : $"已添加 {added} 条安全区辅助线；可拖动调整或清除。";
+        AddGuideLayout([new(true, margin), new(true, width - margin),
+            new(false, margin), new(false, height - margin)], "安全区");
+    }
+
+    private void AddGuideLayout(IReadOnlyList<ManualGuide> guides, string name)
+    {
+        var document = _session.Document;
+        var result = _canvas.ManualGuides.AddRange(guides,
+            document.CanvasWidth, document.CanvasHeight, out var added);
+        _status.Text = result switch
+        {
+            ManualGuideAddResult.Added => $"已添加 {added} 条{name}辅助线，可拖动调整或清除。",
+            ManualGuideAddResult.Duplicate => $"{name}辅助线已经存在。",
+            ManualGuideAddResult.LimitReached =>
+                $"添加整套辅助线会超过 {ManualGuideSet.MaxGuides} 条上限，本次未添加。请先移除部分辅助线。",
+            _ => "辅助线位置超出画布，本次未添加。"
+        };
     }
 
     private void RefreshGuideStatus()
     {
+        UpdateEmptyHint();
         var vertical = _canvas.ManualGuides.Positions(vertical: true).Count;
         var horizontal = _canvas.ManualGuides.Positions(vertical: false).Count;
         _guideStatus.Text = _canvas.ManualGuides.Count == 0
@@ -1157,6 +1193,31 @@ public sealed class MainWindow : Window
         catch (Exception error) { ShowStatusError(error.Message); }
     }
 
+    private void FocusLayerSearch()
+    {
+        _layerSearch.BringIntoView();
+        _layerSearch.Focus();
+        _layerSearch.SelectAll();
+    }
+
+    private void SelectSongRole(SongRole role, string label)
+    {
+        // Use list order and the persisted role. Names and group membership alone are ambiguous.
+        var eligible = _session.Document.Layers
+            .Where(layer => layer.SongRole == role && layer.Visible && !layer.Locked)
+            .Select(layer => layer.Id).ToHashSet();
+        var ids = _layerItems.Where(item => eligible.Contains(item.Id)).Select(item => item.Id).ToArray();
+        if (ids.Length == 0)
+        {
+            _status.Text = $"当前列表中没有已标注为“{label}”的可见未锁定图层。已保留原选择。";
+            return;
+        }
+        _session.SetSelection(ids);
+        RefreshLayerOnly(selectionChanged: true);
+        ScrollToLayer(ids[0]);
+        _status.Text = $"已选中 {ids.Length} 个“{label}”图层。已跳过隐藏、锁定和筛选范围外的图层。";
+    }
+
     private void InvertSelection()
     {
         try
@@ -1202,6 +1263,7 @@ public sealed class MainWindow : Window
         _canvas.ShowSafeArea = _preferences.ShowSafeArea;
         _canvas.SafeAreaMarginPercent = _preferences.SafeAreaMarginPercent;
         UpdateRulerVisibility();
+        UpdateEmptyHint();
     }
 
     private async Task EditTextLayer(Guid id)
@@ -1231,8 +1293,8 @@ public sealed class MainWindow : Window
             if (ReferenceEquals(document, _session.Document) && selection.SequenceEqual(_session.SelectedLayerIds))
             {
                 // Confirmation owns the text content, while unrelated inputs remain drafts.
-                if (changed) { _text.Text = text; _canvas.Refresh(); }
-                RefreshTitle();
+                if (changed) { _text.Text = text; RefreshLayerOnly(); }
+                else RefreshTitle();
             }
             else Refresh();
             _status.Text = changed ? "文字已更新。Ctrl+Z 可撤销本次编辑。" : "文字未更改。";
@@ -1292,8 +1354,28 @@ public sealed class MainWindow : Window
             }
             return;
         }
-        if (_canvas.IsInteracting) return;
+        if (_canvas.IsInteracting || _layerDragPointer is not null) return;
         if (_session.ActiveGestureIds.Count > 0) return;
+        if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
+        {
+            e.Handled = true;
+            await SearchCommands();
+            return;
+        }
+        if ((e.Key == Key.O && e.KeyModifiers == KeyModifiers.Control) ||
+            (e.Key == Key.E && e.KeyModifiers is KeyModifiers.Control or (KeyModifiers.Control | KeyModifiers.Shift)))
+        {
+            e.Handled = true;
+            await RunMenuAction(e.Key == Key.O ? "OpenProject" :
+                e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? "ExportTransparentPng" : "ExportPng");
+            return;
+        }
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+        {
+            FocusLayerSearch();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.A && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) &&
             (e.Source is SceneCanvas || IsLayerListSource(e.Source)))
         {
@@ -1479,17 +1561,13 @@ public sealed class MainWindow : Window
         _propertyLevel
     }.Contains(field);
 
-    private static bool HasPreedit(TextBox field) =>
+    internal static bool HasPreedit(TextBox field) =>
         field.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>()
             .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
 
     private void AddText()
     {
-        _session.AddLayer(new Layer
-        {
-            Kind = LayerKind.Text, Name = "Text", Text = _text.Text ?? "",
-            Bounds = new RectD(200, 160, 650, 160), FontSize = 54
-        });
+        _session.AddLayer(LayerPresets.Text(_session.Document));
         Refresh();
         _status.Text = "已添加文字。双击画布上的文字可编辑内容。";
     }
@@ -1502,7 +1580,7 @@ public sealed class MainWindow : Window
             throw new InvalidOperationException("Locked layers cannot be edited.");
         _session.UpdateLayer(id, layer => layer.Text = _text.Text ?? "", "编辑文字");
         // Text and style are separate commits; applying one must retain the other's inputs.
-        Refresh(refreshProperties: false);
+        RefreshLayerOnly();
     }
 
     private async Task BuildSongBatch()
@@ -1653,9 +1731,11 @@ public sealed class MainWindow : Window
             }
 
             var dialog = new SongInfoWorkbenchDialog(snapshot, suggestions,
-                ChooseSongInfoArtwork, LoadImageForCanvas, Apply);
+                ChooseSongInfoArtwork, LoadImageForCanvas, Apply).FitOwner(this);
             var result = await dialog.ShowDialog<bool?>(this);
-            if (result == true)
+            if (result == true && _session.Document.StateEquals(snapshot))
+                _status.Text = "歌曲信息未更改。";
+            else if (result == true)
             {
                 Refresh();
                 _status.Text = $"已更新 {groups.Length} 个歌曲组的信息；Ctrl+Z 可撤销整次编辑。";
@@ -2259,7 +2339,7 @@ public sealed class MainWindow : Window
                 {
                     var width = await new PngExportDialog(_session.Document,
                         transparent: transparent,
-                        defaultPolicy: _preferences.DefaultExportQualityPolicy)
+                        defaultPolicy: _preferences.DefaultExportQualityPolicy).FitOwner(this)
                         .ShowDialog<int?>(this);
                     if (width is not null)
                     {
@@ -2527,6 +2607,7 @@ public sealed class MainWindow : Window
             ? Path.GetFileName(_native.CurrentPath)
             : _projects.SourceLabel is null ? "未命名" : $"未命名（导入自 {_projects.SourceLabel}）";
         Title = $"{App.ProductDisplayName} — {name}{(_native.IsDirty ? " *" : "")}";
+        UpdateDocumentMetrics();
         // Partial refreshes also reach this path; update committed-document feedback without
         // reloading property, canvas or background drafts.
         RefreshHistoryFeedback();
@@ -2594,15 +2675,15 @@ public sealed class MainWindow : Window
             ? $"没有可{(fallback == "Undo" ? "撤销" : "重做")}的操作（{gesture}）"
             : $"{(fallback == "Undo" ? "撤销" : "重做")}：{label}（{gesture}）";
 
-    private void Refresh() => Refresh(refreshProperties: true);
+    private void Refresh() => Refresh(refreshText: true);
 
-    private void Refresh(bool refreshProperties, bool refreshText = true)
+    private void Refresh(bool refreshText)
     {
         RefreshTitle();
         RefreshLayerList();
         RefreshGroups();
         RefreshCanvasFields();
-        if (refreshProperties) RefreshPropertyFields(refreshText);
+        RefreshPropertyFields(refreshText || _inspectedLayerId != _session.SelectedLayerId);
         var missing = _session.Document.Layers.Where(layer => layer.Kind == LayerKind.Text &&
             LocalFontRegistry.IsMissing(layer.FontFamily)).Select(layer => layer.Name).Distinct().ToArray();
         _fontNotice.Text = missing.Length == 0 ? "" :
@@ -2639,11 +2720,14 @@ public sealed class MainWindow : Window
         _status.Text = "已适合所选图层。";
     }
 
-    /// <summary>Refresh list and canvas only; property, canvas and batch drafts stay untouched.</summary>
-    private void RefreshLayerOnly()
+    /// <summary>Preserve drafts for the same target. A search or filter can change the
+    /// primary layer even when no list SelectionChanged event was raised.</summary>
+    private void RefreshLayerOnly(bool selectionChanged = false)
     {
         RefreshTitle();
-        RefreshLayerList();
+        var trimmed = RefreshLayerList();
+        if (_inspectedLayerId != _session.SelectedLayerId) RefreshPropertyFields();
+        else if (selectionChanged || trimmed) RefreshBatchStyleFields();
         RefreshGroups();
         _canvas.Refresh();
     }
@@ -2657,7 +2741,7 @@ public sealed class MainWindow : Window
         var anchorId = anchor >= 0 && anchor < _layerItems.Count ? _layerItems[anchor].Id : (Guid?)null;
         var hadFocus = _layers.IsKeyboardFocusWithin;
         var existing = _layerItems.ToDictionary(item => item.Id);
-        _layerMatches = LayerSearch.Matches(_session.Document, _layerSearch.Text).ToArray();
+        _layerMatches = LayerSearch.Matches(_session.Document, _layerSearch.Text, UiText.DisplayLayerName).ToArray();
         var matchSet = _layerMatches.ToHashSet();
         var filterActive = IsLayerFilterActive;
         if (_session.SelectedLayerId is Guid selectedId && matchSet.Contains(selectedId))
@@ -2774,6 +2858,7 @@ public sealed class MainWindow : Window
             {
                 Name = "GroupOverviewHeader",
                 Content = item.Label,
+                ContentTemplate = GroupRowText,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(2),
@@ -2781,7 +2866,7 @@ public sealed class MainWindow : Window
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left
             };
             SetAccessibility(header, "编组：" + item.Label,
-                "单击选择该编组作为整组操作对象。");
+                item.Label + "\n单击选择该编组作为整组操作对象。");
             header.Click += (_, _) => SelectGroupContext(item.GroupId);
             _groupHeaderButtons[item.GroupId] = header;
             var members = new StackPanel { Spacing = 1 };
@@ -2793,15 +2878,16 @@ public sealed class MainWindow : Window
                 {
                     Name = "GroupOverviewMember",
                     Content = LayerRowLabel(layer),
+                    ContentTemplate = GroupRowText,
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
-                    Padding = new Thickness(16, 1, 2, 1),
+                    Padding = new Thickness(4, 1, 2, 1),
                     HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                    FontSize = 11
+                    FontSize = 12
                 };
                 SetAccessibility(memberButton, "编组图层：" + LayerRowLabel(layer),
-                    "选择该编组成员图层。");
+                    LayerRowLabel(layer) + "\n选择该编组成员图层。");
                 memberButton.Click += (_, _) =>
                 {
                     _selectedGroupId = item.GroupId;
@@ -2813,9 +2899,9 @@ public sealed class MainWindow : Window
                 {
                     Name = "GroupMemberVisibility",
                     Content = layer.Visible ? "隐藏" : "显示",
-                    FontSize = 10, Padding = new Thickness(3, 0), MinWidth = 34,
-                    Focusable = false
+                    MinHeight = 26, Focusable = false
                 };
+                StyleRowAction(visibility, layer.Visible ? StudioIcons.Eye : StudioIcons.Hidden);
                 SetAccessibility(visibility,
                     (layer.Visible ? "隐藏编组成员：" : "显示编组成员：") + LayerRowLabel(layer),
                     layer.Visible ? "隐藏该编组成员。" : "显示该编组成员。");
@@ -2828,9 +2914,9 @@ public sealed class MainWindow : Window
                 {
                     Name = "GroupMemberLock",
                     Content = layer.Locked ? "解锁" : "锁定",
-                    FontSize = 10, Padding = new Thickness(3, 0), MinWidth = 34,
-                    Focusable = false
+                    MinHeight = 26, Focusable = false
                 };
+                StyleRowAction(locked, layer.Locked ? StudioIcons.Locked : StudioIcons.Unlocked);
                 SetAccessibility(locked,
                     (layer.Locked ? "解锁编组成员：" : "锁定编组成员：") + LayerRowLabel(layer),
                     layer.Locked ? "解锁该编组成员。" : "锁定该编组成员。");
@@ -2858,6 +2944,13 @@ public sealed class MainWindow : Window
         UpdateGroupButtons();
     }
 
+    private static readonly FuncDataTemplate<string> GroupRowText = new((text, _) =>
+        new TextBlock
+        {
+            Text = text?.ReplaceLineEndings(" "), MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        });
+
     private static string GroupLabel(IReadOnlyList<Layer> members)
     {
         var title = members.FirstOrDefault(layer => layer.SongRole == SongRole.Title &&
@@ -2874,7 +2967,7 @@ public sealed class MainWindow : Window
 
     private static string LayerRowLabel(Layer layer) =>
         $"{(layer.Visible ? "" : "[隐藏] ")}{(layer.Locked ? "[锁定] " : "")}" +
-        $"{UiText.LayerKindName(layer.Kind)}：{UiText.LayerName(layer.Name)}";
+        $"{UiText.LayerKindName(layer.Kind)}：{UiText.DisplayLayerName(layer)}";
 
     private IReadOnlyList<Layer> SelectedGroupMembers()
     {
@@ -3004,6 +3097,7 @@ public sealed class MainWindow : Window
             ToggleLayerInline(item.Id, layer => layer.Visible = !layer.Visible,
                 item.Visible ? "图层已隐藏。" : "图层已显示。", "显示或隐藏图层");
         };
+        StyleRowAction(visibility, item.Visible ? StudioIcons.Eye : StudioIcons.Hidden);
         Grid.SetColumn(visibility, 1);
         grid.Children.Add(visibility);
         var locked = new Button
@@ -3022,9 +3116,21 @@ public sealed class MainWindow : Window
             ToggleLayerInline(item.Id, layer => layer.Locked = !layer.Locked,
                 item.Locked ? "图层已解锁。" : "图层已锁定。", "锁定或解锁图层");
         };
+        StyleRowAction(locked, item.Locked ? StudioIcons.Locked : StudioIcons.Unlocked);
         Grid.SetColumn(locked, 2);
         grid.Children.Add(locked);
         return grid;
+    }
+
+    private static void StyleRowAction(Button button, string icon)
+    {
+        button.MinWidth = 28;
+        button.Padding = new Thickness(4, 2);
+        button.CornerRadius = new CornerRadius(5);
+        button.Background = Brushes.Transparent;
+        button.BorderBrush = Brushes.Transparent;
+        button.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+        StudioIcons.Decorate(button, icon, iconOnly: true);
     }
 
     private ContextMenu BuildLayerContextMenu(LayerListItem item)
@@ -3340,10 +3446,10 @@ public sealed class MainWindow : Window
         var id = _layerMatches[cursor];
         _session.SetSelection([id]);
         _layerMatchCursor = cursor;
-        RefreshLayerOnly();
+        RefreshLayerOnly(selectionChanged: true);
         ScrollToLayer(id);
         var layer = _session.Document.Find(id);
-        _status.Text = $"已定位到匹配图层：{UiText.LayerName(layer.Name)}（{cursor + 1}/{_layerMatches.Length}）。";
+        _status.Text = $"已定位到匹配图层：{UiText.DisplayLayerName(layer)}（{cursor + 1}/{_layerMatches.Length}）。";
     }
 
     private void SelectAllLayerMatches()
@@ -3358,7 +3464,7 @@ public sealed class MainWindow : Window
         var locked = ids.Count(id => _session.Document.Find(id).Locked);
         _session.SetSelection(ids);
         _layerMatchCursor = 0;
-        RefreshLayerOnly();
+        RefreshLayerOnly(selectionChanged: true);
         ScrollToLayer(ids[0]);
         _status.Text = $"已按列表顺序选中 {ids.Length} 个匹配图层" +
             $"（隐藏 {hidden} 个，锁定 {locked} 个）。行内按钮可分别管理显隐和锁定。";
@@ -3406,7 +3512,7 @@ public sealed class MainWindow : Window
             try { EnsureCanvasIdle(); _ = OpenImageCrop(); }
             catch (Exception error) { ShowStatusError(error.Message); }
         };
-        AddPropertyField(_colorPropertyFields, "Color (#AARRGGBB)", _propertyColor);
+        AddPropertyField(_colorPropertyFields, "Color (#AARRGGBB)", ColorField(_propertyColor, "图层颜色"));
         _propertyPanel.Children.Add(_colorPropertyFields);
         AddPropertyField(_textPropertyFields, "文字内容（双击画布文字也可编辑）", _text);
         AddButton(_textPropertyFields, "Apply Text", ApplyText);
@@ -3481,7 +3587,7 @@ public sealed class MainWindow : Window
             } });
         AddBatchField(_batchTextFields, _batchApplyFont, _batchFont);
         AddBatchField(_batchTextFields, _batchApplyFontSize, _batchFontSize);
-        AddBatchField(_batchTextFields, _batchApplyColor, _batchColor);
+        AddBatchField(_batchTextFields, _batchApplyColor, ColorField(_batchColor, "批量文字颜色"));
         AddBatchField(_batchTextFields, _batchApplyBold, _batchBold);
         AddBatchField(_batchTextFields, _batchApplyItalic, _batchItalic);
         AddBatchField(_batchTextFields, _batchApplyLineSpacing, _batchLineSpacing);
@@ -3618,10 +3724,39 @@ public sealed class MainWindow : Window
         }
         var patch = BuildBatchPatch(kind);
         if (patch.IsEmpty) throw new InvalidOperationException("请至少勾选一个要批量应用的字段。");
+        var before = layers[0].Copy();
         _session.ApplyLayerStyleBatch(ids, patch);
+        SyncAppliedStyle(before, _session.Document.Find(before.Id));
         RefreshLayerOnly();
         RefreshBatchStyleFields(force: true);
         _status.Text = $"已批量更新 {ids.Length} 个{UiText.LayerKindName(kind)}图层。Ctrl+Z 可撤销整次操作。";
+    }
+
+    // Only update committed fields touched by the batch. Keep unrelated (and explicitly
+    // edited) single-layer inputs intact, including the user's text caret and selection.
+    private void SyncAppliedStyle(Layer before, Layer after)
+    {
+        if (before.FontSize != after.FontSize && _propertyFontSize.Text == Format(before.FontSize))
+            _propertyFontSize.Text = Format(after.FontSize);
+        if (before.ColorArgb != after.ColorArgb && _propertyColor.Text == $"{before.ColorArgb:X8}")
+            _propertyColor.Text = $"{after.ColorArgb:X8}";
+        if (before.LineSpacing != after.LineSpacing && _propertyLineSpacing.Text == Format(before.LineSpacing))
+            _propertyLineSpacing.Text = Format(after.LineSpacing);
+        if (before.FontFamily != after.FontFamily && _propertyFont.Text == DisplayFontName(before.FontFamily))
+        {
+            _propertyFont.Text = DisplayFontName(after.FontFamily);
+            _localFontChoices.SelectedItem = _fonts.Fonts.FirstOrDefault(font => font.Reference == after.FontFamily);
+        }
+        if (_propertyBold.IsChecked == before.Bold) _propertyBold.IsChecked = after.Bold;
+        if (_propertyItalic.IsChecked == before.Italic) _propertyItalic.IsChecked = after.Italic;
+        if (Equals(_propertyAlignment.SelectedItem, before.Alignment))
+            _propertyAlignment.SelectedItem = after.Alignment;
+        if (Equals(_propertyVerticalAlignment.SelectedItem, before.VerticalAlignment))
+            _propertyVerticalAlignment.SelectedItem = after.VerticalAlignment;
+        if (Equals(_propertyDifficulty.SelectedItem, before.Difficulty))
+            _propertyDifficulty.SelectedItem = after.Difficulty;
+        if (before.Level != after.Level && _propertyLevel.Text == before.Level.ToString(CultureInfo.InvariantCulture))
+            _propertyLevel.Text = after.Level.ToString(CultureInfo.InvariantCulture);
     }
 
     private LayerStylePatch BuildBatchPatch(LayerKind kind)
@@ -3712,8 +3847,14 @@ public sealed class MainWindow : Window
     private void RefreshPropertyFields(bool refreshText = true)
     {
         var layer = _session.SelectedLayerId is Guid id ? _session.Document.Find(id) : null;
+        _inspectedLayerId = layer?.Id;
+        _layerPropertiesExpander.IsVisible = layer is not null;
         _propertyPanel.IsVisible = layer is not null;
-        if (layer is null) return;
+        if (layer is null)
+        {
+            RefreshBatchStyleFields();
+            return;
+        }
         _propertyName.Text = UiText.LayerName(layer.Name);
         _propertyOpacity.Text = Format(layer.Opacity * 100);
         _propertyRotation.Text = Format(layer.RotationDegrees);
@@ -4233,7 +4374,7 @@ public sealed class MainWindow : Window
                 layer.Level = level;
             }
         }, "编辑图层属性");
-        Refresh(refreshProperties: true, refreshText: false);
+        Refresh(refreshText: false);
     }
 
     private async Task OpenImageCrop()
@@ -4323,7 +4464,7 @@ public sealed class MainWindow : Window
         return button;
     }
 
-    private void AddAsyncButton(Panel panel, string label, Func<Task> action, string? name = null)
+    private Button AddAsyncButton(Panel panel, string label, Func<Task> action, string? name = null)
     {
         var button = new Button { Name = name, Content = UiText.Translate(label),
             Margin = new Thickness(2) };
@@ -4333,6 +4474,7 @@ public sealed class MainWindow : Window
             catch (Exception error) { ShowStatusError(error.Message); }
         };
         panel.Children.Add(button);
+        return button;
     }
 
     private async Task RunFileOperation(Func<Task> action)

@@ -36,6 +36,17 @@ function Invoke-TestArtifactRetention {
         Require ($null -ne $Record -and $null -ne $Record.PSObject.Properties[$Name]) "Missing evidence field: $Name"
         $Record.PSObject.Properties[$Name].Value
     }
+    function Read-CompletionUtc($Value) {
+        # ConvertFrom-Json can already return a DateTime. Converting it back to a
+        # display string loses the UTC marker and all fractional seconds.
+        if ($Value -is [DateTimeOffset]) { return $Value.UtcDateTime }
+        if ($Value -is [DateTime]) {
+            Require ($Value.Kind -ne [DateTimeKind]::Unspecified) 'FinishedUtc must include a time zone.'
+            return $Value.ToUniversalTime()
+        }
+        Require ($Value -is [string] -and $Value -cmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$') 'Invalid FinishedUtc.'
+        return [DateTimeOffset]::Parse($Value, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+    }
     function Safe-Relative([string] $Path) {
         Require (-not [string]::IsNullOrWhiteSpace($Path) -and -not [IO.Path]::IsPathRooted($Path) -and
             $Path -notmatch '[:\x00-\x1f]' -and $Path -notmatch '^[\\/]') "Unsafe manifest path: $Path"
@@ -190,7 +201,7 @@ function Invoke-TestArtifactRetention {
             $actualSource = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($before -join "`n"))))
             Require ($sourceHash -match '^[A-Fa-f0-9]{64}$' -and $actualSource -eq $sourceHash -and
                 ($before -join "`n") -ceq ($after -join "`n") -and $before.Count -eq (Need $summary 'SourceFiles')) 'Source evidence is incomplete or changed.'
-            $candidate.FinishedUtc = [DateTimeOffset]::Parse((Need $summary 'FinishedUtc')).UtcDateTime
+            $candidate.FinishedUtc = Read-CompletionUtc (Need $summary 'FinishedUtc')
             $package = Need $summary 'Package'
             $archive = Join-Path $portable 'Editor.Desktop-win-x64-internal.zip'
             No-Reparse $archive

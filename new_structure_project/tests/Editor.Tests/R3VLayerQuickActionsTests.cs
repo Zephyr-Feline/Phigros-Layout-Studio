@@ -130,18 +130,27 @@ public sealed class R3VLayerQuickActionsTests
     public void DoubleClickingARowOpensRenameWithoutChangingTheDocument()
     {
         using var host = new Host();
-        var point = host.RowPoint();
-        host.Window.MouseMove(point);
-        host.Window.MouseDown(point, MouseButton.Left);
-        host.Window.MouseUp(point, MouseButton.Left);
-        host.Settle();
-        host.Window.MouseDown(point, MouseButton.Left);
-        host.Window.MouseUp(point, MouseButton.Left);
+        var before = host.Edit.Document.Copy();
+        host.RouteRowClicks(doubleClick: true);
         var dialog = host.AwaitDialog();
         Assert.That(dialog.Title, Is.EqualTo("重命名图层"));
+        Assert.That(host.Window.OwnedWindows.Count(), Is.EqualTo(1));
         Assert.That(host.Edit.UndoCount, Is.Zero);
         UiTestActions.ClickNamed(dialog, "CancelNamePrompt");
         host.Settle();
+        Assert.That(host.Edit.Document.StateEquals(before), Is.True);
+        Assert.That(host.Edit.IsDirty, Is.False);
+    }
+
+    [Test]
+    public void TwoSeparateSingleClicksSelectTheRowWithoutOpeningRename()
+    {
+        using var host = new Host();
+        host.RouteRowClicks(doubleClick: false);
+        Assert.That(host.Window.OwnedWindows, Is.Empty);
+        Assert.That(host.Edit.SelectedLayerId, Is.EqualTo(host.Edit.Document.Layers.Single().Id));
+        Assert.That(host.Edit.UndoCount, Is.Zero);
+        Assert.That(host.Edit.IsDirty, Is.False);
     }
 
     private sealed class Host : IDisposable
@@ -180,6 +189,43 @@ public sealed class R3VLayerQuickActionsTests
             Window.MouseDown(point, MouseButton.Left);
             Window.MouseUp(point, MouseButton.Left);
             Settle();
+        }
+
+        public void RouteRowClicks(bool doubleClick)
+        {
+            // Headless MouseDown uses elapsed wall time. Creating the inspector between
+            // presses can exceed the platform's double-click interval on a busy machine.
+            // Supply the platform click count but still hit-test the row and route both
+            // presses and releases through Avalonia's gesture recognizer and the list.
+            var point = RowPoint();
+            Window.MouseMove(point);
+            var pointer = new Pointer(1, PointerType.Mouse, true);
+            var doubleTaps = 0;
+            List.AddHandler(InputElement.DoubleTappedEvent, (_, _) => doubleTaps++,
+                Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+            Click(1000, 1);
+            Assert.That(Window.OwnedWindows, Is.Empty);
+            Assert.That(Edit.SelectedLayerId, Is.EqualTo(Edit.Document.Layers.Single().Id));
+            Click(doubleClick ? 1070UL : 3000UL, doubleClick ? 2 : 1);
+            Assert.That(doubleTaps, Is.EqualTo(doubleClick ? 1 : 0));
+
+            void Click(ulong timestamp, int count)
+            {
+                var hit = Window.InputHitTest(point) as Control
+                    ?? throw new InvalidOperationException("Missing layer row hit target.");
+                Assert.That(hit.FindAncestorOfType<ListBoxItem>(includeSelf: true),
+                    Is.SameAs(List.GetVisualDescendants().OfType<ListBoxItem>().Single()));
+                Assert.That(hit.FindAncestorOfType<Button>(includeSelf: true), Is.Null);
+                hit.RaiseEvent(new PointerPressedEventArgs(hit, pointer, Window, point, timestamp,
+                    new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed),
+                    KeyModifiers.None, count));
+                var target = pointer.Captured as Control ?? hit;
+                target.RaiseEvent(new PointerReleasedEventArgs(target, pointer, Window, point, timestamp + 25,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased),
+                    KeyModifiers.None, MouseButton.Left));
+                pointer.Capture(null);
+                Settle();
+            }
         }
 
         public void ContextAction(string name)
