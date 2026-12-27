@@ -17,6 +17,7 @@ public sealed class SceneCanvas : Control
     private const double MaximumRelativeZoom = 16;
     private const double ZoomStep = 1.25;
     private const double SelectionPaddingDips = 32;
+    private static readonly IBrush Workspace = new SolidColorBrush(Color.FromRgb(18, 26, 36));
     private readonly EditSession _session;
     private readonly BackgroundRenderCache _backgroundCache = new();
     private readonly DecodedImageCache _imageCache = new();
@@ -129,7 +130,7 @@ public sealed class SceneCanvas : Control
     public override void Render(DrawingContext context)
     {
         ValidateInteraction();
-        context.FillRectangle(Brushes.DimGray, new Rect(Bounds.Size));
+        context.FillRectangle(Workspace, new Rect(Bounds.Size));
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
         var transform = ViewTransform();
         using (context.PushClip(new Rect(Bounds.Size)))

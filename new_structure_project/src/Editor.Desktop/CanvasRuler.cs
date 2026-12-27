@@ -22,13 +22,13 @@ public enum CanvasRulerOrientation
 /// </summary>
 public sealed class CanvasRuler : Control
 {
-    private static readonly IBrush Background = new SolidColorBrush(Color.FromRgb(39, 39, 39));
-    private static readonly IBrush PageBand = new SolidColorBrush(Color.FromRgb(52, 52, 52));
-    private static readonly IBrush TickBrush = new SolidColorBrush(Color.FromRgb(165, 165, 165));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.FromRgb(220, 220, 220));
+    internal static readonly IBrush Background = new SolidColorBrush(Color.FromRgb(22, 31, 42));
+    private static readonly IBrush PageBand = new SolidColorBrush(Color.FromRgb(39, 52, 68));
+    private static readonly IBrush TickBrush = new SolidColorBrush(Color.FromRgb(144, 162, 181));
+    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.FromRgb(217, 230, 243));
     private static readonly IBrush GuideBrush = new SolidColorBrush(Color.FromRgb(255, 170, 60));
     private static readonly IPen TickPen = new Pen(TickBrush, 1);
-    private static readonly IPen BorderPen = new Pen(new SolidColorBrush(Color.FromRgb(80, 80, 80)), 1);
+    private static readonly IPen BorderPen = new Pen(new SolidColorBrush(Color.FromRgb(70, 86, 103)), 1);
     private static readonly Typeface LabelTypeface = new("Microsoft YaHei UI");
     private readonly SceneCanvas _canvas;
     private bool _dragging;
@@ -191,9 +191,10 @@ public sealed class CanvasRuler : Control
         using var layout = new TextLayout(text, LabelTypeface, 9, LabelBrush,
             textWrapping: TextWrapping.NoWrap);
         if (Orientation == CanvasRulerOrientation.Horizontal)
-            layout.Draw(context, new Point(position + 2, 0));
+            layout.Draw(context, new Point(Math.Clamp(position + 2, 0, Math.Max(0, Bounds.Width - layout.Width - 1)), 0));
         else
-            layout.Draw(context, new Point(1, position - layout.Height / 2));
+            layout.Draw(context, new Point(1, Math.Clamp(position - layout.Height / 2, 0,
+                Math.Max(0, Bounds.Height - layout.Height))));
     }
 
     private sealed class CanvasRulerPeer(CanvasRuler owner) : ControlAutomationPeer(owner)

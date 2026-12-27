@@ -49,77 +49,117 @@ public sealed class SongInfoWorkbenchDialog : Window
         _pendingArtwork = new PendingSongArtwork(maximumPendingBytes);
         Closed += (_, _) => _pendingArtwork.Close();
         Title = "歌曲信息工作台";
-        Width = 980;
-        Height = 800;
+        Width = 960;
+        Height = 710;
         MinWidth = 700;
-        MinHeight = 500;
+        MinHeight = 470;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        _error = new TextBlock
-        {
-            Name = "SongInfoError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        this.Themed((window, colors) => window.Background = colors.Surface);
+        _error = StudioUi.Feedback("SongInfoError");
         _bold.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<bool>((value, _) =>
             new TextBlock { Text = value ? "是" : "否" });
-        var panel = new StackPanel { Margin = new Thickness(18), Spacing = 10 };
-        var roleNote = suggestions.Any(suggestion => suggestion.HasPersistedRoles)
-            ? "角色优先使用工程内已保存的标注；仍请确认后提交。"
-            : "当前工程尚未保存角色标注；请从图层列表明确确认映射。";
-        panel.Children.Add(new TextBlock
+        _fontSize.PlaceholderText = "字号";
+        _color.PlaceholderText = "AARRGGBB";
+
+        var openTable = new Button
         {
-            Name = "SongInfoHeader",
-            Text = suggestions.Count == 0
-                ? "没有可编辑的歌曲组。"
-                : $"已选择 {suggestions.Count} 个歌曲组。{roleNote}不会按名称或数组下标猜角色后直接覆写。",
-            TextWrapping = TextWrapping.Wrap
-        });
+            Name = "OpenSongTable", Content = "从表格填入…", IsEnabled = suggestions.Count > 0,
+            CornerRadius = new CornerRadius(6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+        StudioIcons.Decorate(openTable, StudioIcons.Grid);
+        openTable.Click += async (_, _) =>
+        {
+            if (_pendingArtwork.IsLoading || _pendingArtwork.IsClosed) return;
+            try
+            {
+                var values = await new SongTableDialog(_rows.Select(row => row.CurrentTitle).ToArray()).FitOwner(this)
+                    .ShowDialog<IReadOnlyList<SongInfoValues>?>(this);
+                if (values is null || _pendingArtwork.IsClosed) return;
+                for (var i = 0; i < _rows.Count; i++) _rows[i].Fill(values[i]);
+                _error.Text = "";
+                _rows[0].View.BringIntoView();
+                _tableNote.Text = $"已填入 {values.Count} 行草稿，请核对并确认每组的图层映射。";
+            }
+            catch (Exception error) { _error.Text = UiText.Translate(error.Message); }
+        };
+        var heading = StudioUi.Heading($"曲目信息  ·  {suggestions.Count} 组");
+        heading.Name = "SongInfoHeader";
+        _tableNote.Text = suggestions.Count == 0 ? "没有可编辑的歌曲组。"
+            : "逐组核对角色映射，确认后一次应用。也可以从 Excel、WPS 或 CSV 粘贴多首歌曲。";
+        var intro = new StackPanel { Spacing = 4, Children = { heading, _tableNote } };
+        DockPanel.SetDock(openTable, Dock.Right);
+        var header = new DockPanel
+        {
+            Margin = new Thickness(0, 0, 0, 12), Children = { openTable, intro }
+        };
+
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, StudioUi.ScrollClearance.Right, 4) };
+        var confirmed = StudioUi.Note("");
+        confirmed.Name = "SongInfoConfirmationCount";
+        confirmed.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        void UpdateCount()
+        {
+            confirmed.Text = $"已确认 {_rows.Count(row => row.Confirmed)} / {_rows.Count} 组";
+            _error.Text = "";
+        }
         foreach (var suggestion in suggestions)
         {
             var row = new RowEditor(document, suggestion, () => chooseArtwork(this), loadImage, _rows.Count,
-                _pendingArtwork);
+                _pendingArtwork, UpdateCount);
             _rows.Add(row);
-            panel.Children.Add(new Border
-            {
-                BorderBrush = new SolidColorBrush(Color.FromRgb(72, 91, 103)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(10),
-                Child = row.View
-            });
+            panel.Children.Add(StudioUi.Panel(row.View));
         }
-        panel.Children.Add(new TextBlock
-        {
-            Text = "公共文字样式（可选；只作用于已映射的曲名/曲师/谱师）",
-            FontWeight = FontWeight.SemiBold
-        });
+        UpdateCount();
         var styleRow = new WrapPanel();
         AddStyleField(styleRow, _applyFontSize, _fontSize);
-        AddStyleField(styleRow, _applyColor, _color);
-        AddStyleField(styleRow, _applyBold, _bold);
-        panel.Children.Add(styleRow);
-        var applyButton = new Button
+        AddStyleField(styleRow, _applyColor, ColorChip.WithField(_color, "公共文字颜色", async () =>
         {
-            Name = "ApplySongInfo", Content = "应用全部（一次撤销）", IsDefault = true
-        };
+            try
+            {
+                var value = await new StudioColorDialog(document, "公共文字颜色", _color.Text).FitOwner(this)
+                    .ShowDialog<uint?>(this);
+                if (value is not null && !_pendingArtwork.IsClosed) _color.Text = $"{value.Value:X8}";
+            }
+            catch (Exception error) { _error.Text = UiText.Translate(error.Message); }
+        }));
+        AddStyleField(styleRow, _applyBold, _bold);
+        panel.Children.Add(StudioUi.Panel(new StackPanel
+        {
+            Spacing = 6,
+            Children = { StudioUi.Heading("公共文字样式", 15),
+                StudioUi.Note("仅影响已映射的曲名、曲师、谱师。未勾选的字段保持原样。"), styleRow }
+        }));
+
+        var applyButton = StudioUi.Primary("ApplySongInfo", "应用全部（一次撤销）", isDefault: true);
         applyButton.Click += (_, _) => ApplyAll();
         var cancel = new Button { Name = "CancelSongInfo", Content = "取消", IsCancel = true };
         cancel.Click += (_, _) => Close(false);
-        var buttons = new StackPanel
+        var buttons = StudioUi.Actions(cancel, applyButton);
+        DockPanel.SetDock(buttons, Dock.Right);
+        var footer = new StackPanel
         {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-            Spacing = 8,
-            Children = { cancel, applyButton }
+            Margin = new Thickness(0, 6, 0, 0), Spacing = 4, Children =
+            {
+                new ScrollViewer { MaxHeight = 76, Content = _error, Padding = StudioUi.ScrollClearance },
+                new DockPanel { Children = { buttons, confirmed } }
+            }
         };
-        panel.Children.Add(_error);
-        panel.Children.Add(buttons);
-        Content = new ScrollViewer { Content = panel };
+        DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        Content = new DockPanel
+        {
+            Margin = new Thickness(18), Children = { header, footer, new ScrollViewer { Content = panel } }
+        };
     }
+
+    private readonly TextBlock _tableNote = StudioUi.Note("");
 
     private static void AddStyleField(Panel panel, CheckBox check, Control field)
     {
         var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         check.Margin = new Thickness(8, 0, 2, 0);
+        field.Width = field is Grid ? 148 : 92;
+        Avalonia.Automation.AutomationProperties.SetName(field, check.Content!.ToString()!);
         stack.Children.Add(check);
         stack.Children.Add(field);
         panel.Children.Add(stack);
@@ -128,6 +168,11 @@ public sealed class SongInfoWorkbenchDialog : Window
     private void ApplyAll()
     {
         _error.Text = "";
+        if (_pendingArtwork.IsLoading)
+        {
+            _error.Text = "曲绘正在读取，请稍后再应用。";
+            return;
+        }
         if (_rows.Count == 0)
         {
             _error.Text = "没有可编辑的歌曲组。";
@@ -140,6 +185,7 @@ public sealed class SongInfoWorkbenchDialog : Window
             if (edit is null)
             {
                 _error.Text = rowError ?? "歌曲信息行无效。";
+                row.View.BringIntoView();
                 return;
             }
             edits.Add(edit);
@@ -215,10 +261,28 @@ public sealed class SongInfoWorkbenchDialog : Window
         private PendingSongArtwork.Entry? _replacement;
         private string? _replacementPath;
         public Control View { get; }
+        public bool Confirmed => _confirm.IsChecked == true;
+        public string CurrentTitle => _titleText.Text ?? "";
+
+        public void Fill(SongInfoValues values)
+        {
+            // A pasted table can replace an already confirmed draft in a different order.
+            var level = values.Level.ToString(CultureInfo.InvariantCulture);
+            if (CurrentTitle != values.Title || (_artistText.Text ?? "") != values.Artist ||
+                (_charterText.Text ?? "") != values.Charter || !Equals(_difficulty.SelectedItem, values.Difficulty)
+                || _level.Text != level)
+                _confirm.IsChecked = false;
+            _titleText.Text = values.Title;
+            _artistText.Text = values.Artist;
+            _charterText.Text = values.Charter;
+            _difficulty.SelectedItem = values.Difficulty;
+            _level.Text = level;
+            UpdatePreview();
+        }
 
         public RowEditor(EditorDocument document, SongInfoSuggestion suggestion,
             Func<Task<string?>> chooseArtwork, Func<string, Task<LoadedImage>> loadImage, int index,
-            PendingSongArtwork pendingArtwork)
+            PendingSongArtwork pendingArtwork, Action confirmationChanged)
         {
             _index = index;
             _groupId = suggestion.GroupId;
@@ -238,22 +302,25 @@ public sealed class SongInfoWorkbenchDialog : Window
                 SelectedItem = suggestion.Difficulty
             };
             _level = Text($"SongInfoLevel_{index}", suggestion.Level.ToString(CultureInfo.InvariantCulture));
+            _level.AcceptsReturn = false;
             _confirm = new CheckBox
             {
                 Name = $"SongInfoConfirm_{index}",
-                Content = "我已确认以上角色映射"
+                Content = "确认角色映射"
             };
-            _preview = new TextBlock { Name = $"SongInfoRowPreview_{index}", TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.Gainsboro };
-            _rowError = new TextBlock
-            {
-                Name = $"SongInfoRowError_{index}", TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-            };
+            _confirm.IsCheckedChanged += (_, _) => confirmationChanged();
+            foreach (var combo in new[] { _artwork, _title, _artist, _charter, _badge })
+                combo.SelectionChanged += (_, _) => _confirm.IsChecked = false;
+            _preview = StudioUi.Note("");
+            _preview.Name = $"SongInfoRowPreview_{index}";
+            _preview.MaxLines = 2;
+            _preview.TextTrimming = TextTrimming.CharacterEllipsis;
+            _rowError = StudioUi.Feedback($"SongInfoRowError_{index}");
+            _rowError.IsVisible = false;
             _replacementStatus = new TextBlock
             {
                 Name = $"SongInfoReplacement_{index}", TextWrapping = TextWrapping.Wrap,
-                FontSize = 11
+                FontSize = 12, IsVisible = false
             };
             var replace = new Button
             {
@@ -263,6 +330,8 @@ public sealed class SongInfoWorkbenchDialog : Window
             {
                 // One in-flight loader bounds temporary input across every workbench row.
                 if (!pendingArtwork.TryBeginLoad()) return;
+                replace.IsEnabled = false;
+                replace.Content = "读取中…";
                 try
                 {
                     var path = await chooseArtwork();
@@ -278,43 +347,51 @@ public sealed class SongInfoWorkbenchDialog : Window
                     _replacement = replacement;
                     _replacementPath = fullPath;
                     _replacementStatus.Text = "已选择替换曲绘：" + Path.GetFileName(path);
+                    _replacementStatus.IsVisible = true;
                     _rowError.Text = "";
+                    _rowError.IsVisible = false;
                 }
                 catch (Exception error)
                 {
                     _rowError.Text = "替换曲绘失败：" + error.Message;
+                    _rowError.IsVisible = true;
                 }
-                finally { pendingArtwork.EndLoad(); }
+                finally
+                {
+                    pendingArtwork.EndLoad();
+                    replace.IsEnabled = true;
+                    replace.Content = "替换曲绘…";
+                }
             };
 
-            var mapping = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };
+            var mapping = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*") };
             AddCell(mapping, 0, 0, "曲绘", _artwork);
             AddCell(mapping, 1, 0, "曲名图层", _title);
             AddCell(mapping, 2, 0, "曲师图层", _artist);
-            AddCell(mapping, 0, 1, "谱师图层", _charter);
-            AddCell(mapping, 1, 1, "难度徽标", _badge);
-            var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };
+            AddCell(mapping, 3, 0, "谱师图层", _charter);
+            AddCell(mapping, 4, 0, "难度徽标", _badge);
+            var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("1.6*,1.3*,1.3*,90,85") };
             AddCell(fields, 0, 0, "曲名", _titleText);
             AddCell(fields, 1, 0, "曲师", _artistText);
             AddCell(fields, 2, 0, "谱师", _charterText);
-            AddCell(fields, 0, 1, "难度", _difficulty);
-            AddCell(fields, 1, 1, "等级（正整数）", _level);
-            var lower = new StackPanel { Spacing = 6 };
-            lower.Children.Add(_confirm);
-            lower.Children.Add(replace);
-            lower.Children.Add(_replacementStatus);
-            lower.Children.Add(_preview);
-            lower.Children.Add(_rowError);
-            var stack = new StackPanel { Spacing = 6 };
-            stack.Children.Add(new TextBlock
+            AddCell(fields, 3, 0, "难度", _difficulty);
+            AddCell(fields, 4, 0, "等级", _level);
+            var original = string.IsNullOrWhiteSpace(suggestion.Title) ? suggestion.GroupLabel : suggestion.Title;
+            var label = StudioUi.Heading($"{index + 1:00}    {original.ReplaceLineEndings(" ")}", 15);
+            label.MaxLines = 1;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            label.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            ToolTip.SetTip(label, $"{original}  ·  {suggestion.GroupLabel}");
+            var actions = StudioUi.Actions(replace, _confirm);
+            DockPanel.SetDock(actions, Dock.Right);
+            View = new StackPanel
             {
-                Text = $"第 {index + 1} 行 · {suggestion.GroupLabel}",
-                FontWeight = FontWeight.SemiBold
-            });
-            stack.Children.Add(mapping);
-            stack.Children.Add(fields);
-            stack.Children.Add(lower);
-            View = stack;
+                Spacing = 6, Children =
+                {
+                    new DockPanel { Children = { actions, label } }, mapping, fields,
+                    _preview, _replacementStatus, _rowError
+                }
+            };
             _titleText.TextChanged += (_, _) => UpdatePreview();
             _artistText.TextChanged += (_, _) => UpdatePreview();
             _charterText.TextChanged += (_, _) => UpdatePreview();
@@ -366,20 +443,22 @@ public sealed class SongInfoWorkbenchDialog : Window
         {
             var choices = layers.Where(layer => layer.Kind == kind)
                 .Select(layer => new LayerChoice(layer.Id,
-                    $"{UiText.LayerKindName(layer.Kind)}：{UiText.LayerName(layer.Name)}")).ToArray();
+                    UiText.DisplayLayerName(layer))).ToArray();
             var combo = new ComboBox { Name = name, ItemsSource = choices };
             combo.SelectedItem = choices.FirstOrDefault(item => item.Id == selected);
+            ToolTip.SetTip(combo, combo.SelectedItem?.ToString());
+            combo.SelectionChanged += (_, _) => ToolTip.SetTip(combo, combo.SelectedItem?.ToString());
             return combo;
         }
 
         private static TextBox Text(string name, string text) =>
-            new() { Name = name, Text = text, MaxLength = 4000 };
+            new() { Name = name, Text = text, MaxLength = 4000, AcceptsReturn = true, MaxHeight = 72 };
 
         private static void AddCell(Grid grid, int column, int row, string label, Control field)
         {
-            var stack = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 4, 4) };
-            stack.Children.Add(new TextBlock { Text = label, FontSize = 11 });
-            stack.Children.Add(field);
+            field.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            var stack = StudioUi.Field(label, field);
+            stack.Margin = new Thickness(0, 0, 6, 0);
             Grid.SetColumn(stack, column);
             Grid.SetRow(stack, row);
             grid.Children.Add(stack);
@@ -405,6 +484,7 @@ internal sealed class PendingSongArtwork
     private readonly long _maximumBytes;
     private readonly Dictionary<int, Entry> _rows = [];
     private bool _loading;
+    public bool IsLoading => _loading;
     public bool IsClosed { get; private set; }
 
     public PendingSongArtwork(long maximumBytes = AssetResourceBudget.MaxDocumentBytes)

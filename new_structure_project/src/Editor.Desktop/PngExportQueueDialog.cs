@@ -147,11 +147,8 @@ public sealed class PngExportQueueDialog : Window
         presetActions.Children.Add(applyPreset);
         presetActions.Children.Add(savePreset);
         presetActions.Children.Add(deletePreset);
-        _policyNote = new TextBlock
-        {
-            Name = "PngQueuePolicyNote", TextWrapping = TextWrapping.Wrap, FontSize = 11,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 190, 120))
-        };
+        _policyNote = StudioUi.Feedback("PngQueuePolicyNote", warning: true);
+        _policyNote.FontSize = 12;
         _blockLowResolution = new CheckBox
         {
             Name = "PngQueueBlockLowResolution",
@@ -160,11 +157,7 @@ public sealed class PngExportQueueDialog : Window
         };
         _blockLowResolution.IsCheckedChanged += (_, _) => UpdateStartState();
         _tasks.SelectionChanged += (_, _) => UpdateResolution();
-        _error = new TextBlock
-        {
-            Name = "PngQueueError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        _error = StudioUi.Feedback("PngQueueError");
         _directory = new TextBlock
         {
             Name = "PngQueueDirectory", Text = "尚未选择输出目录。",

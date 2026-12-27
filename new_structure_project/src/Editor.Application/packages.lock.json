@@ -8,7 +8,7 @@
       "editor.formats": {
         "type": "Project",
         "dependencies": {
-          "Editor.Core": "[1.0.0, )"
+          "Editor.Core": "[1.1.0, )"
         }
       }
     }

@@ -25,11 +25,7 @@ public sealed class BackgroundContributionDialog : Window
     private readonly StackPanel _rows = new() { Spacing = 4 };
     private readonly TextBlock _status = new()
         { Name = "BackgroundContributionStatus", TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly TextBlock _error = new()
-    {
-        Name = "BackgroundContributionError", TextWrapping = TextWrapping.Wrap,
-        Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-    };
+    private readonly TextBlock _error = StudioUi.Feedback("BackgroundContributionError");
     private readonly List<Choice> _choices = [];
     private bool _updatingMode;
 
@@ -112,7 +108,7 @@ public sealed class BackgroundContributionDialog : Window
             var choice = new CheckBox
             {
                 Name = "BackgroundContributor_" + _choices.Count,
-                Content = UiText.LayerName(layer.Name) +
+                Content = UiText.DisplayLayerName(layer) +
                     (reason is null ? "" : $"（{reason}，不参与）"),
                 IsChecked = eligible &&
                     (settings.ContributionMode != BackgroundContributionMode.Selected ||

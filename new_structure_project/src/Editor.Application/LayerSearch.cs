@@ -6,13 +6,15 @@ namespace Editor.Application;
 public static class LayerSearch
 {
     /// <summary>Returns unique layer IDs in the visible layer-list order (topmost first).</summary>
-    public static IReadOnlyList<Guid> Matches(EditorDocument document, string? query)
+    public static IReadOnlyList<Guid> Matches(EditorDocument document, string? query,
+        Func<Layer, string>? displayName = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (string.IsNullOrWhiteSpace(query)) return [];
         var term = query.Trim();
         return document.Layers.AsEnumerable().Reverse()
-            .Where(layer => Contains(layer.Name, term) || Contains(layer.Text, term))
+            .Where(layer => Contains(layer.Name, term) || Contains(layer.Text, term) ||
+                (displayName is not null && Contains(displayName(layer), term)))
             .Select(layer => layer.Id)
             .ToArray();
     }

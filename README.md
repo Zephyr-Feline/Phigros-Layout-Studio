@@ -1,10 +1,21 @@
-# Phigros Layout Studio 1.0
+# Phigros Layout Studio 1.1
 
-**Phigros 曲目排版工作室（PLS）**
+**Phigros 曲目排版工作室（PLS）** 是一款 Windows 桌面排版编辑器。把曲绘、曲名、曲师、谱师和难度放到同一张画布上，制作单曲卡片、视频封面或多曲合集，保存为可编辑工程并导出 PNG。
 
-用于制作 Phigros 曲目预览图的 Windows 桌面排版编辑器。把曲绘、曲名、曲师、谱师、难度和背景放在同一张可编辑画布上，保存工程、复用模板并批量输出 PNG。
+[下载 Windows x64 便携包](https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/download/v1.1.0/PhigrosLayoutStudio-1.1-win-x64.zip) · [下载三个示例工程](https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/download/v1.1.0/PhigrosLayoutStudio-1.1-examples.zip) · [发行说明与 SHA-256](https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/tag/v1.1.0) · [使用指南](docs/public/USER_GUIDE.md)
 
-1.0 是首个公开版本。[下载 Windows x64 便携包](https://github.com/Zephyr-Feline/Phigros-Layout-Studio/releases/tag/v1.0.0)，对应源码和 SHA-256 见发行页。仓库源码可供查看，自研部分保留权利，尚未采用开源许可证。
+![三曲示例「追光航线」在深色工作区中打开，右侧为图层、编组和排版工具](docs/public/screenshots/workspace.png)
+
+## 1.1 更新
+
+| 要做的事 | 操作 |
+| --- | --- |
+| 找到命令或图层 | 在画布上按 `Ctrl+K` 搜索“表格”“网格 辅助线”等命令，`Ctrl+F` 直接查找图层。 |
+| 更新整组曲目 | 从 Excel、WPS 或 CSV [粘贴五列资料](docs/public/USER_GUIDE.md#批量填入五列资料)，可以按曲名匹配乱序表格，核对改动后一次应用，`Ctrl+Z` 整批还原。 |
+| 统一版式和颜色 | 按歌曲角色多选同类图层，生成带边距和间距的辅助线，使用色板、透明度滑块和工程已有颜色。 |
+| 检查导出 | `Ctrl+E` 预览普通 PNG，`Ctrl+Shift+E` 预览透明 PNG。可根据素材分辨率采用建议宽度。 |
+
+本次还修复了搜索切换后属性未更新、编辑位置时覆盖批量样式、超出上限时只创建部分辅助线，以及滚动条遮挡文字等问题。
 
 ## 功能
 
@@ -25,10 +36,16 @@
 
 便携包包含运行所需的 .NET 组件。完整解压 ZIP 到普通本地目录，保留全部文件，再运行 `Editor.Desktop.exe`。不要在压缩包内启动或只复制 EXE。
 
+已有 1.0 工程可直接打开。建议将 1.1 完整解压到新目录，重要工程先另存副本。
+
 1. 新建工程，使用“添加”菜单生成三曲、五曲或 N 曲布局。
 2. 在画布或图层列表选择内容，调整图片、文字、难度与背景。
 3. 确认应用属性，再用 `Ctrl+S` 保存 `.ppgproj`。
-4. 从“文件 → 导出”输出 PNG。
+4. 从“文件 → 导出”预览并保存 PNG。
+
+**试用示例**　完整解压示例包后打开 `示例导览.html`。在编辑器中用 `Ctrl+O` 打开 `频段漫游.ppgproj`，选择“图层 → 按歌曲角色选择 → 曲名”，用 `Ctrl+K` 搜索“表格”。把配套的乱序 CSV 粘贴到“从表格填入”，勾选“按曲名匹配”，检查五首歌的署名和难度。
+
+示例包另有 16∶9 的「追光航线」和超宽的「星夜返航」，均使用自制风景图和虚构曲目信息。
 
 未应用的字段只是草稿，保存和导出使用已确认的工程内容。工程内嵌所需图片，但只保存字体引用；换电脑时须重新导入同一合法字体。
 

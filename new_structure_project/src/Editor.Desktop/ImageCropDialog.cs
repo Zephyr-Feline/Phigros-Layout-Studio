@@ -51,11 +51,7 @@ public sealed class ImageCropDialog : Window
         _y = Field("ImageCropY", layer.ImageCrop.Y);
         _width = Field("ImageCropWidth", layer.ImageCrop.Width);
         _height = Field("ImageCropHeight", layer.ImageCrop.Height);
-        _error = new TextBlock
-        {
-            Name = "ImageCropError", TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.FromRgb(255, 145, 120))
-        };
+        _error = StudioUi.Feedback("ImageCropError");
         _preview = new TemplatePreview { Name = "ImageCropPreview", Height = 120 };
         _apply = new Button { Name = "ApplyImageCrop", Content = "应用裁切", IsDefault = true };
         _apply.Click += (_, _) => Apply();

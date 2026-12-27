@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($AssemblyRoot)
 $release = Join-Path $root 'release'
 $extracted = Join-Path $root 'extracted'
-$archive = Join-Path $root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+$archive = Join-Path $root 'PhigrosLayoutStudio-1.1-win-x64.zip'
 $exe = Join-Path $extracted 'Editor.Desktop.exe'
 $errors = [Collections.Generic.List[string]]::new()
 $integrity = $null
@@ -48,14 +48,14 @@ try {
     $expectedApproval = if ($PublicationApproved) { 'APPROVED' } else { 'PENDING' }
     Require ($build.CandidateStatus -eq $expectedStatus) 'package status does not match the explicit verification mode'
     Require ($build.Release.Product -eq 'Phigros Layout Studio') 'release product identity is wrong'
-    Require ($build.Release.Version -eq '1.0') 'release version is wrong'
+    Require ($build.Release.Version -eq '1.1') 'release version is wrong'
     Require ($build.Release.PublicationApproval -eq $expectedApproval) 'publication approval does not match the explicit verification mode'
     if ($PublicationApproved) {
         Require ($build.Acceptance.CleanMachine -eq 'WAIVED_BY_PUBLISHER') 'clean-machine waiver is not recorded accurately'
         Require ($build.Acceptance.LegacyWriter -eq 'NOT_SUPPORTED') 'old-format write-back scope is not recorded accurately'
         Require ($build.Acceptance.ProjectLicense -eq 'RIGHTS_RESERVED') 'first-party rights reservation is missing'
     }
-    Require ([IO.File]::ReadAllText((Join-Path $release 'README.txt')).StartsWith('Phigros Layout Studio 1.0')) 'release README product name is wrong'
+    Require ([IO.File]::ReadAllText((Join-Path $release 'README.txt')).StartsWith('Phigros Layout Studio 1.1')) 'release README product name is wrong'
     $forbidden = @($catalog.Files | Where-Object {
         $_.Path -match '(^|/)(IMAGE|FONT)(/|$)' -or
         ([IO.Path]::GetExtension($_.Path) -ieq '.exe' -and
@@ -66,8 +66,8 @@ try {
 
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     Require ($version.ProductName -eq 'Phigros Layout Studio') 'executable product name is wrong'
-    Require ($version.FileVersion -eq '1.0.0.0') 'executable file version is wrong'
-    Require ($version.ProductVersion -eq '1.0.0') 'executable informational version is wrong'
+    Require ($version.FileVersion -eq '1.1.0.0') 'executable file version is wrong'
+    Require ($version.ProductVersion -eq '1.1.0') 'executable informational version is wrong'
     $coreVersion = (Get-Item -LiteralPath (Join-Path $extracted 'System.Private.CoreLib.dll')).VersionInfo.ProductVersion
     $desktopVersion = (Get-Item -LiteralPath (Join-Path $extracted 'WindowsBase.dll')).VersionInfo.ProductVersion
     Require ($coreVersion -match '^10\.0\.13') 'published Core runtime is not 10.0.13'
@@ -77,8 +77,8 @@ try {
     Require ($bom.bomFormat -eq 'CycloneDX') 'SBOM format is wrong'
     Require ($bom.specVersion -eq '1.5') 'SBOM spec version is wrong'
     Require ($bom.metadata.component.name -eq 'Phigros Layout Studio') 'SBOM product name is wrong'
-    Require ($bom.metadata.component.version -eq '1.0.0') 'SBOM product version is wrong'
-    Require ($bom.metadata.component.'bom-ref' -eq 'pkg:generic/phigros-layout-studio@1.0.0?arch=x64&os=windows') 'SBOM product reference is wrong'
+    Require ($bom.metadata.component.version -eq '1.1.0') 'SBOM product version is wrong'
+    Require ($bom.metadata.component.'bom-ref' -eq 'pkg:generic/phigros-layout-studio@1.1.0?arch=x64&os=windows') 'SBOM product reference is wrong'
     Require (@($bom.components).Count -ge 28) 'SBOM does not contain all runtime and project components'
     Require (@($bom.components | Where-Object { $_.name -eq 'Avalonia' }).Count -eq 1) 'SBOM misses Avalonia'
     Require (@($bom.components | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App.Runtime.win-x64' }).Count -eq 1) 'SBOM misses Windows Desktop runtime'
@@ -112,7 +112,7 @@ $report = [ordered]@{
     Status = if ($errors.Count -eq 0) { 'PASS' } else { 'FAILED' }
     Scope = if ($PublicationApproved) { 'RELEASE_PACKAGE_AND_RUNTIME' } else { 'RELEASE_CANDIDATE_PACKAGE_AND_RUNTIME' }
     Product = 'Phigros Layout Studio'
-    Version = '1.0'
+    Version = '1.1'
     SourceManifestSha256 = if ($null -ne $catalog) { $catalog.SourceManifestSha256 } else { $null }
     CatalogSha256 = if ($null -ne $integrity) { $integrity.CatalogSha256 } else { $null }
     ArchiveSha256 = if ($null -ne $integrity) { $integrity.ArchiveSha256 } else { $null }

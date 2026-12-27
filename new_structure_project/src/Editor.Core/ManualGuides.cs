@@ -31,14 +31,39 @@ public sealed class ManualGuideSet
     {
         var limit = vertical ? canvasWidth : canvasHeight;
         if (!ValidPosition(position, limit)) return ManualGuideAddResult.OutOfRange;
-        if (_guides.Any(guide => guide.Vertical == vertical &&
-            Math.Abs(guide.Position - position) <= DuplicateTolerance))
+        if (Contains(_guides, new(vertical, position)))
             return ManualGuideAddResult.Duplicate;
         if (_guides.Count >= MaxGuides) return ManualGuideAddResult.LimitReached;
         _guides.Add(new ManualGuide(vertical, position));
         Changed?.Invoke();
         return ManualGuideAddResult.Added;
     }
+
+    /// <summary>Admit a complete layout or leave the set intact. Ignore existing edges.</summary>
+    public ManualGuideAddResult AddRange(IEnumerable<ManualGuide> guides, double canvasWidth,
+        double canvasHeight, out int added)
+    {
+        ArgumentNullException.ThrowIfNull(guides);
+        added = 0;
+        var pending = new List<ManualGuide>();
+        foreach (var guide in guides)
+        {
+            if (!ValidPosition(guide.Position, guide.Vertical ? canvasWidth : canvasHeight))
+                return ManualGuideAddResult.OutOfRange;
+            if (Contains(_guides, guide) || Contains(pending, guide)) continue;
+            if (_guides.Count + pending.Count >= MaxGuides) return ManualGuideAddResult.LimitReached;
+            pending.Add(guide);
+        }
+        if (pending.Count == 0) return ManualGuideAddResult.Duplicate;
+        _guides.AddRange(pending);
+        added = pending.Count;
+        Changed?.Invoke();
+        return ManualGuideAddResult.Added;
+    }
+
+    private static bool Contains(List<ManualGuide> guides, ManualGuide target) =>
+        guides.Any(guide => guide.Vertical == target.Vertical &&
+            Math.Abs(guide.Position - target.Position) <= DuplicateTolerance);
 
     /// <summary>Moves an existing guide. Invalid or duplicate positions leave it unchanged.</summary>
     public bool Move(int index, double position, double canvasWidth, double canvasHeight)

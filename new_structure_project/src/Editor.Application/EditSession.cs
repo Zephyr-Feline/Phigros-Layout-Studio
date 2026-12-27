@@ -438,6 +438,7 @@ public sealed class EditSession
         ArgumentNullException.ThrowIfNull(validateImages);
         if (edits.Count == 0) throw new InvalidOperationException("请至少选择一个歌曲组。");
         commonStyle?.Validate();
+        var groups = new HashSet<Guid>();
         for (var rowIndex = 0; rowIndex < edits.Count; rowIndex++)
         {
             var edit = edits[rowIndex];
@@ -446,6 +447,8 @@ public sealed class EditSession
                 edit.Values.Charter is null || edit.Values.Difficulty is null)
                 throw newInvalidSongInfo();
             var mapping = edit.Mapping;
+            if (!groups.Add(mapping.GroupId))
+                throw new InvalidOperationException($"第 {rowIndex + 1} 行重复使用了同一个歌曲组。");
             var group = Document.Layers.Where(layer => layer.GroupId == mapping.GroupId).ToArray();
             if (group.Length == 0)
                 throw new InvalidOperationException($"第 {rowIndex + 1} 行对应的歌曲组不存在或没有成员。");
@@ -477,6 +480,7 @@ public sealed class EditSession
         try
         {
             var historyAssets = _undo.Concat(_redo).SelectMany(state => state.Document.Assets.Values);
+            var replacedIds = new HashSet<Guid>();
             foreach (var edit in edits)
             {
                 var title = Document.Find(edit.Mapping.TitleId);
@@ -506,15 +510,21 @@ public sealed class EditSession
                 }
                 if (edit.ReplacementArtwork is { Length: > 0 } bytes)
                 {
+                    var artwork = Document.Find(edit.Mapping.ArtworkId);
+                    var previous = artwork.AssetId!.Value;
                     var incoming = new AssetBlob(bytes);
                     var retained = Document.Assets.Values.Concat(historyAssets)
                         .FirstOrDefault(asset => asset.ContentEquals(incoming)) ?? incoming;
                     var assetId = Guid.NewGuid();
                     Document.AddAsset(assetId, retained);
-                    Document.Find(edit.Mapping.ArtworkId).AssetId = assetId;
+                    artwork.AssetId = assetId;
+                    replacedIds.Add(previous);
                 }
             }
-            Document.RemoveUnreferencedAssets();
+            // Confirming metadata must not run a project-wide asset cleanup.
+            foreach (var old in replacedIds)
+                if (Document.FixedBackgroundAssetId != old && Document.Layers.All(layer => layer.AssetId != old))
+                    Document.Assets.Remove(old);
             Document.Validate();
             ValidateAssetChange(before);
             validateImages(Document);

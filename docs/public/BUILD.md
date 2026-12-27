@@ -1,4 +1,4 @@
-# Phigros Layout Studio 1.0 源码构建
+# Phigros Layout Studio 1.1 源码构建
 
 PLS 是 Windows 桌面应用。源码公开供阅读、构建和按权利声明允许的范围使用，不表示授予开源许可证；参见仓库权利声明和第三方归属材料。
 

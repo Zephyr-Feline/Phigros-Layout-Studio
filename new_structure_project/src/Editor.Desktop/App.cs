@@ -7,8 +7,8 @@ namespace Editor.Desktop;
 public sealed class App : Avalonia.Application
 {
     public const string ProductName = "Phigros Layout Studio";
-    public const string ProductDisplayName = ProductName + " 1.0";
-    public const string ProductVersion = "1.0.0";
+    public const string ProductDisplayName = ProductName + " 1.1";
+    public const string ProductVersion = "1.1.0";
 
     public override void Initialize()
     {

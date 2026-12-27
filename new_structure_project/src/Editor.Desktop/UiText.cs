@@ -229,6 +229,26 @@ public static class UiText
     public static string LayerKindName(LayerKind kind) => kind switch
     { LayerKind.Image => "图片", LayerKind.Text => "文字", LayerKind.Shape => "形状", LayerKind.Badge => "难度徽标", _ => kind.ToString() };
 
+    // Only localize a generated suffix when the layer also has the corresponding explicit role.
+    // Raw names remain available for project interchange, compatibility lookup and search.
+    public static string DisplayLayerName(Layer layer)
+    {
+        var (suffix, display) = layer.SongRole switch
+        {
+            SongRole.Artwork => (" · artwork", "曲绘"),
+            SongRole.Plate => (" · info bar", "信息底板"),
+            SongRole.Title => (" · title", "曲名"),
+            SongRole.Artist => (" · artist", "曲师"),
+            SongRole.Charter => (" · charter", "谱师"),
+            SongRole.Badge => (" · difficulty", "难度"),
+            _ => ("", "")
+        };
+        if (suffix.Length == 0 || !layer.Name.EndsWith(suffix, StringComparison.Ordinal))
+            return LayerName(layer.Name);
+        var title = layer.Name[..^suffix.Length];
+        return (title == "New song" ? "新歌曲" : title) + " · " + display;
+    }
+
     public static string LayerName(string name) => name switch
     {
         "Artwork" => "曲绘", "Title" => "曲名", "Artist" => "曲师", "Charter" => "谱师",

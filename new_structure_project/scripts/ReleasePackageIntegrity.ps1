@@ -129,7 +129,7 @@ function Assert-ReleasePackageIntegrity([string] $AssemblyRoot) {
     $extractedFiles = Get-ReleaseDirectoryFiles (Join-Path $root 'extracted')
     Assert-ReleaseFileSet $extractedFiles $expected 'extracted'
 
-    $archive = Join-Path $root 'PhigrosLayoutStudio-1.0-win-x64.zip'
+    $archive = Join-Path $root 'PhigrosLayoutStudio-1.1-win-x64.zip'
     $archiveItem = Get-Item -LiteralPath $archive -Force
     if ($archiveItem.PSIsContainer -or ($archiveItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'Package ZIP must be a regular file.'
@@ -141,7 +141,7 @@ function Assert-ReleasePackageIntegrity([string] $AssemblyRoot) {
         throw 'Archive SHA-256 record must be a regular file.'
     }
     $hashRecord = [IO.File]::ReadAllText($recordPath).Trim()
-    if ($hashRecord -cnotmatch '^([0-9A-F]{64})  PhigrosLayoutStudio-1\.0-win-x64\.zip$' -or
+    if ($hashRecord -cnotmatch '^([0-9A-F]{64})  PhigrosLayoutStudio-1\.1-win-x64\.zip$' -or
         $Matches[1] -cne $archiveFingerprint.Sha256) { throw 'External archive SHA-256 record differs or is invalid.' }
 
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)

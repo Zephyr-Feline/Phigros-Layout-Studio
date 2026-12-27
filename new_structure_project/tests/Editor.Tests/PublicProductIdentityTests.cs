@@ -16,7 +16,7 @@ namespace Editor.Tests;
 public sealed class PublicProductIdentityTests
 {
     [Test]
-    public void WindowAndAssemblyIdentifyTheFirstPublicLayoutStudioRelease()
+    public void WindowAndAssemblyIdentifyThePublicLayoutStudioRelease()
     {
         AvaloniaTestHost.EnsureStarted();
         var edit = new EditSession(new EditorDocument());
@@ -24,9 +24,9 @@ public sealed class PublicProductIdentityTests
         try
         {
             window.Show();
-            Assert.That(window.Title, Does.StartWith("Phigros Layout Studio 1.0 — "));
+            Assert.That(window.Title, Does.StartWith("Phigros Layout Studio 1.1 — "));
             UiTestActions.ClickNamed(window, "AddText");
-            Assert.That(window.Title, Does.StartWith("Phigros Layout Studio 1.0 — ").And.EndsWith(" *"));
+            Assert.That(window.Title, Does.StartWith("Phigros Layout Studio 1.1 — ").And.EndsWith(" *"));
             var assembly = typeof(App).Assembly;
             Assert.Multiple(() =>
             {
@@ -36,11 +36,27 @@ public sealed class PublicProductIdentityTests
                     Is.EqualTo("Phigros Layout Studio"));
                 Assert.That(assembly.GetCustomAttribute<AssemblyDescriptionAttribute>()!.Description,
                     Is.EqualTo("Phigros 曲目排版工作室（PLS）：曲目预览排版编辑器"));
-                Assert.That(assembly.GetName().Version, Is.EqualTo(new Version(1, 0, 0, 0)));
-                Assert.That(App.ProductVersion, Is.EqualTo("1.0.0"));
+                Assert.That(assembly.GetName().Version, Is.EqualTo(new Version(1, 1, 0, 0)));
+                Assert.That(App.ProductVersion, Is.EqualTo("1.1.0"));
             });
         }
         finally { edit.MarkSaved(); window.Close(); }
+    }
+
+    [Test]
+    public void ProductLibrariesReportTheSameReleaseVersion()
+    {
+        var release = Version.Parse(App.ProductVersion + ".0");
+        var directory = Path.GetDirectoryName(typeof(App).Assembly.Location)!;
+        foreach (var name in new[] { "Editor.Application", "Editor.Core", "Editor.Desktop",
+                     "Editor.Formats", "Editor.Imaging.Windows", "Editor.Rendering" })
+        {
+            var file = Path.Combine(directory, name + ".dll");
+            var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+            Assert.That(AssemblyName.GetAssemblyName(file).Version, Is.EqualTo(release), name);
+            Assert.That(version.FileVersion, Is.EqualTo(release.ToString()), name);
+            Assert.That(version.ProductVersion, Is.EqualTo(App.ProductVersion), name);
+        }
     }
 
     [Test]
